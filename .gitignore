@@ -15,6 +15,9 @@ build/
 .env
 .env.*
 !.env.example
+backend/mosquitto/config/passwd
+backend/mosquitto/certs/
+backend/nginx/certs/
 mosquitto/config/passwd
 mosquitto/certs/
 nginx/certs/

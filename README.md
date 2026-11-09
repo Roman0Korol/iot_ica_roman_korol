@@ -107,21 +107,24 @@ flowchart LR
 
 ```text
 iot_ica_roman_korol/
+├── backend/                 # FastAPI Backend, Database & Cloud Configs
+│   ├── database.py          # SQLAlchemy 2.0 engine and get_db() dependency
+│   ├── models.py            # SQLAlchemy 2.0 User and Reading ORM models
+│   ├── schemas.py           # Pydantic v2 validation schemas
+│   ├── auth.py              # Bcrypt password hashing & session auth
+│   ├── analytics.py         # Real-time routine stream processing (MLO3)
+│   ├── mosquitto/           # Self-hosted Eclipse Mosquitto config & ACLs
+│   └── nginx/               # Nginx HTTPS reverse proxy configuration
+├── frontend/                # Web UI (Jinja2 Templates & Static Assets)
+│   ├── static/              # Bootstrap 5 CSS & /keep_alive polling JS
+│   └── templates/           # Jinja2 HTML views (Dashboard, Mirror Kiosk, Login)
+├── hardware/                # Raspberry Pi 3B+ Edge Controller
+│   ├── hardware.py          # SmartMirrorHardware (gpiozero edge devices)
+│   └── pi_client.py         # Async MQTT + GPIO edge daemon
+├── docs/                    # Architecture diagrams & Fritzing hardware sketch
+├── main.py                  # FastAPI + FastMQTT cloud application entrypoint
 ├── docker-compose.yml       # Orchestrates FastAPI, Mosquitto, and Nginx
 ├── Dockerfile               # Python 3.14 + uv container image
-├── pyproject.toml           # uv project dependencies and test config
-├── .env.example             # Safe template for required environment variables
-├── main.py                  # FastAPI + FastMQTT cloud application
-├── database.py              # SQLAlchemy 2.0 engine and get_db() dependency
-├── models.py                # SQLAlchemy 2.0 User and Reading ORM models
-├── schemas.py               # Pydantic v2 validation schemas
-├── pi/                      # Raspberry Pi 3B+ Edge Controller
-│   ├── hardware.py          # SmartMirrorHardware (gpiozero + MockFactory seam)
-│   └── main.py              # Async MQTT + GPIO edge daemon
-├── mosquitto/               # Self-hosted Eclipse Mosquitto config & ACLs
-├── nginx/                   # Nginx HTTPS reverse proxy configuration
-├── static/                  # Bootstrap 5 CSS & /keep_alive polling JS
-├── templates/               # Jinja2 HTML views (Dashboard, Mirror Kiosk, Login)
-├── docs/                    # Architecture diagrams & Fritzing hardware sketch
-└── tests/                   # Pytest unit & integration suite
+├── pyproject.toml           # uv project dependencies
+└── .env.example             # Safe template for required environment variables
 ```
