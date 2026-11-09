@@ -1,0 +1,37 @@
+# Python & uv
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Secrets, Credentials & Certificates (CRITICAL: 0-Mark Guardrail)
+.env
+.env.*
+!.env.example
+mosquitto/config/passwd
+mosquitto/certs/
+nginx/certs/
+*.pem
+*.key
+*.crt
+
+# Databases at Rest
+*.db
+*.sqlite
+*.sqlite3
+data/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.lgd-nfy*
+

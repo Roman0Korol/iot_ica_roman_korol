@@ -1,0 +1,27 @@
+[project]
+name = "mirror-haven"
+version = "0.1.0"
+description = "Mirror Haven — Smart IoT Vanity & Routine Mirror (DkIT IoT Individual CA)"
+readme = "README.md"
+authors = [
+    { name = "Roman Korol", email = "D00279165@student.dkit.ie" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi-mqtt>=3.0.0",
+    "fastapi[standard]>=0.141.1",
+    "gpiozero>=2.0.1.post3",
+    "jinja2>=3.1.6",
+    "paho-mqtt>=2.1.0",
+    "pwdlib[bcrypt]>=0.2.1",
+    "python-dotenv>=1.0.1",
+    "sqlalchemy>=2.0.36",
+    "uvicorn>=0.34.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.0",
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.25.0",
+]
