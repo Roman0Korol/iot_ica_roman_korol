@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Mirror Haven — Smart IoT Vanity & Routine Mirror (DkIT IoT Individual CA)"
 readme = "README.md"
 authors = [
-    { name = "Roman Korol", email = "D00279165@student.dkit.ie" }
+    { name = "Roman Korol", email = "D00280847@student.dkit.ie" }
 ]
 requires-python = ">=3.13"
 dependencies = [

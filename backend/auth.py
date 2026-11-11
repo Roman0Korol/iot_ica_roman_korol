@@ -66,7 +66,7 @@ def get_current_user(
 def ensure_admin_user(db: Session) -> User:
     """Ensure the default admin user from .env exists in SQLite on startup."""
     username = os.getenv("ADMIN_USERNAME", "roman")
-    email = os.getenv("ADMIN_EMAIL", "D00279165@student.dkit.ie")
+    email = os.getenv("ADMIN_EMAIL", "D00280847@student.dkit.ie")
     password = os.getenv("ADMIN_PASSWORD", "MirrorHaven2026!")
     user = db.scalar(select(User).where(User.username == username))
     if not user:
