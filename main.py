@@ -32,7 +32,9 @@ from backend.schemas import (
     RoutineAnalytics,
     UserCreate,
     UserResponse,
+    WeatherResponse,
 )
+from backend.weather import get_weather
 
 load_dotenv()
 
@@ -369,6 +371,17 @@ def get_analytics(db: DBSession, _current_user: CurrentUser):
     return compute_routine_analytics(db)
 
 
+@app.get("/api/weather", response_model=WeatherResponse)
+async def get_weather_forecast(_current_user: CurrentUser):
+    weather = await get_weather()
+    if weather is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Weather service unavailable",
+        )
+    return weather
+
+
 
 @app.exception_handler(StarletteHTTPException)
 def general_http_exception_handler(request: Request, exception: StarletteHTTPException):
@@ -377,7 +390,7 @@ def general_http_exception_handler(request: Request, exception: StarletteHTTPExc
         if exception.detail
         else "An error occurred. Please check your request and try again."
     )
-    if request.url.path.startswith("/api") or request.url.path == "/keep_alive":
+    if request.url.path.startswith(("/api", "/actuators", "/status=")) or request.url.path == "/keep_alive":
         return JSONResponse(
             status_code=exception.status_code,
             content={"detail": message},
@@ -402,7 +415,7 @@ def general_http_exception_handler(request: Request, exception: StarletteHTTPExc
 
 @app.exception_handler(RequestValidationError)
 def validation_exception_handler(request: Request, exception: RequestValidationError):
-    if request.url.path.startswith("/api") or request.url.path == "/keep_alive":
+    if request.url.path.startswith(("/api", "/actuators", "/status=")) or request.url.path == "/keep_alive":
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             content={"detail": exception.errors()},

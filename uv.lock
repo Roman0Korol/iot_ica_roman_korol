@@ -810,6 +810,7 @@ dependencies = [
     { name = "fastapi", extra = ["standard"] },
     { name = "fastapi-mqtt" },
     { name = "gpiozero" },
+    { name = "httpx" },
     { name = "jinja2" },
     { name = "paho-mqtt" },
     { name = "pwdlib", extra = ["bcrypt"] },
@@ -820,7 +821,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "httpx" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
 ]
@@ -830,6 +830,7 @@ requires-dist = [
     { name = "fastapi", extras = ["standard"], specifier = ">=0.141.1" },
     { name = "fastapi-mqtt", specifier = ">=3.0.0" },
     { name = "gpiozero", specifier = ">=2.0.1.post3" },
+    { name = "httpx", specifier = ">=0.28.0" },
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "paho-mqtt", specifier = ">=2.1.0" },
     { name = "pwdlib", extras = ["bcrypt"], specifier = ">=0.2.1" },
@@ -840,7 +841,6 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "httpx", specifier = ">=0.28.0" },
     { name = "pytest", specifier = ">=8.3.0" },
     { name = "pytest-asyncio", specifier = ">=0.25.0" },
 ]

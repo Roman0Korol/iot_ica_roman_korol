@@ -11,6 +11,7 @@ dependencies = [
     "fastapi-mqtt>=3.0.0",
     "fastapi[standard]>=0.141.1",
     "gpiozero>=2.0.1.post3",
+    "httpx>=0.28.0",
     "jinja2>=3.1.6",
     "paho-mqtt>=2.1.0",
     "pwdlib[bcrypt]>=0.2.1",
@@ -21,7 +22,6 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "httpx>=0.28.0",
     "pytest>=8.3.0",
     "pytest-asyncio>=0.25.0",
 ]

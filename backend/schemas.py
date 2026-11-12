@@ -46,3 +46,22 @@ class RoutineAnalytics(BaseModel):
     active_session_seconds: float = 0.0
     last_alarm_latency_seconds: float | None = None
     last_seen_timestamp: datetime | None = None
+
+class WeatherHour(BaseModel):
+    time: str = Field(description="Local hour label, e.g. '16:00'")
+    temperature: float
+    label: str
+    icon: str
+
+
+class WeatherResponse(BaseModel):
+    city: str
+    temperature: float
+    feels_like: float
+    label: str
+    icon: str
+    high: float
+    low: float
+    hourly: list[WeatherHour]
+    fetched_at: datetime
+    stale: bool = False
