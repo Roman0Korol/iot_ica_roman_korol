@@ -1,26 +1,27 @@
 /* =====================================================================
-   Mirror Haven — two-way mirror kiosk
-   Strict #000000 background (black = see-through behind the glass)
-   and #FFFFFF high-contrast, ultra-thin type. Monochrome only.
-   Layout: clock top-left · weather top-right · greeting centre ·
-           routine metrics bottom-left · device status bottom-right.
+   Mirror Haven — two-way mirror kiosk (Unslopped · Geist + Geist Mono)
+   Strict #000000 background (black = see-through behind two-way glass)
+   and #FFFFFF high-contrast monochrome type.
+   Signature 6px optical status dots (zero glow), 8px control radii.
    ===================================================================== */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@100;200;300;400;500&display=swap');
 
 :root {
   --m-white: #ffffff;
-  --m-soft: #a1a1aa;
-  --m-muted: #71717a;
-  --m-faint: #52525b;
-  --m-line: #18181b;
-  --m-fade: 1.6s ease;
+  --m-soft: #a1a1a6;
+  --m-muted: #85858b;
+  --m-faint: #636369;
+  --m-line: rgba(255, 255, 255, 0.1);
+  --m-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --m-fade: 1.6s var(--m-ease);
+  --m-font-sans: 'Geist', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --m-font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 html,
 body.mirror-kiosk {
   background-color: #000000 !important;
   color: var(--m-white) !important;
-  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: var(--m-font-sans);
   min-height: 100vh;
   margin: 0;
   overflow: hidden;
@@ -30,17 +31,19 @@ body.mirror-kiosk {
 
 /* ---------- Frame ---------- */
 .mirror-frame {
+  container-type: inline-size;
+  width: 100%;
   min-height: 100vh;
   display: grid;
   grid-template-rows: auto 1fr auto;
-  gap: 2rem;
-  padding: clamp(1.5rem, 4vw, 4rem);
+  gap: clamp(20px, 2.5cqi, 32px);
+  padding: clamp(24px, 4cqi, 64px);
 }
 
 .m-row {
   display: flex;
   justify-content: space-between;
-  gap: 2rem;
+  gap: clamp(20px, 3cqi, 32px);
 }
 
 .m-top {
@@ -49,11 +52,11 @@ body.mirror-kiosk {
 
 .m-bottom {
   align-items: flex-end;
-  padding-top: 1.75rem;
+  padding-top: 24px;
   border-top: 1px solid var(--m-line);
 }
 
-/* Burn-in care: everything but the clock fades when nobody is present */
+/* Burn-in care: everything except the clock fades after 60s without motion */
 .dimmable {
   transition: opacity var(--m-fade);
 }
@@ -62,18 +65,17 @@ body.is-idle .dimmable {
   opacity: 0.15;
 }
 
-/* ---------- Shared type ---------- */
+/* ---------- Shared type (sentence case, zero wide uppercase tracking) ---------- */
 .mirror-label {
-  font-size: 0.6875rem;
-  font-weight: 500;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--m-faint);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--m-muted);
 }
 
 .m-icon {
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 24px;
+  height: 24px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.5;
@@ -84,10 +86,10 @@ body.is-idle .dimmable {
 
 /* ---------- Clock ---------- */
 .mirror-clock {
-  font-size: clamp(5rem, 2.5rem + 9vw, 11rem);
-  font-weight: 100;
-  letter-spacing: -0.05em;
-  line-height: 0.9;
+  font-size: clamp(64px, 32px + 9cqi, 168px);
+  font-weight: 200;
+  letter-spacing: -0.04em;
+  line-height: 0.92;
   font-variant-numeric: tabular-nums;
 }
 
@@ -99,15 +101,46 @@ body.is-idle .dimmable {
 
 @keyframes colon-breathe {
   0%, 100% { opacity: 0.85; }
-  50% { opacity: 0.2; }
+  50% { opacity: 0.25; }
 }
 
 .mirror-date {
-  margin-top: 1rem;
-  font-size: clamp(1rem, 0.8rem + 0.6vw, 1.375rem);
+  margin-top: 16px;
+  font-size: clamp(15px, 11px + 0.6cqi, 22px);
   font-weight: 300;
-  letter-spacing: 0.01em;
+  letter-spacing: 0;
   color: var(--m-soft);
+}
+
+/* ---------- Greeting (tucked below clock so center reflection stays clear) ---------- */
+.m-greeting-block {
+  margin-top: clamp(20px, 2.2cqi, 36px);
+  padding-top: clamp(16px, 1.8cqi, 24px);
+  border-top: 1px solid var(--m-line);
+  max-width: 28ch;
+}
+
+.mirror-greeting {
+  margin: 0;
+  font-size: clamp(22px, 14px + 1.4cqi, 38px);
+  font-weight: 300;
+  letter-spacing: 0;
+  line-height: 1.2;
+  color: var(--m-white);
+  opacity: 0.42;
+  transition: opacity var(--m-fade);
+}
+
+.mirror-greeting.is-present {
+  opacity: 0.92;
+}
+
+.mirror-subtitle {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--m-muted);
 }
 
 /* ---------- Weather ---------- */
@@ -121,57 +154,57 @@ body.is-idle .dimmable {
 .w-now {
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: 16px;
 }
 
 .w-icon {
-  width: clamp(2.25rem, 1.5rem + 2vw, 3.5rem);
-  height: clamp(2.25rem, 1.5rem + 2vw, 3.5rem);
+  width: clamp(32px, 20px + 2cqi, 52px);
+  height: clamp(32px, 20px + 2cqi, 52px);
   fill: none;
   stroke: var(--m-white);
-  stroke-width: 1.25;
+  stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
 .w-temp {
-  font-size: clamp(3rem, 2rem + 3.5vw, 5.5rem);
+  font-size: clamp(42px, 24px + 3.5cqi, 84px);
   font-weight: 200;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.03em;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 
 .w-label {
-  margin-top: 0.5rem;
-  font-size: 1.125rem;
-  font-weight: 300;
+  margin-top: 8px;
+  font-size: 18px;
+  font-weight: 400;
   color: var(--m-white);
 }
 
 .w-meta {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  margin-top: 0.25rem;
-  font-size: 0.9375rem;
-  font-weight: 300;
+  gap: 12px;
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 400;
   color: var(--m-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .w-sep {
-  width: 3px;
-  height: 3px;
+  width: 4px;
+  height: 4px;
   border-radius: 50%;
   background-color: var(--m-faint);
 }
 
 .w-hourly {
   display: flex;
-  gap: clamp(1rem, 0.5rem + 1.5vw, 2rem);
-  margin: 1.75rem 0 0;
-  padding: 1.25rem 0 0;
+  gap: clamp(14px, 6px + 1.5cqi, 28px);
+  margin: 24px 0 0;
+  padding: 20px 0 0;
   list-style: none;
   border-top: 1px solid var(--m-line);
 }
@@ -180,32 +213,32 @@ body.is-idle .dimmable {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.5rem;
-  min-width: 2.5rem;
+  gap: 8px;
+  min-width: 40px;
 }
 
 .w-hour-time {
-  font-size: 0.75rem;
+  font-family: var(--m-font-mono);
+  font-size: 12px;
   font-weight: 400;
-  letter-spacing: 0.04em;
-  color: var(--m-faint);
+  color: var(--m-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .w-hour .m-icon {
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 20px;
+  height: 20px;
   color: var(--m-soft);
 }
 
 .w-hour-temp {
-  font-size: 0.9375rem;
-  font-weight: 300;
+  font-size: 15px;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
 
 .w-city {
-  margin-top: 1.25rem;
+  margin-top: 16px;
 }
 
 .m-weather.is-stale .w-temp,
@@ -213,7 +246,7 @@ body.is-idle .dimmable {
   opacity: 0.55;
 }
 
-/* ---------- Centre greeting ---------- */
+/* ---------- Centre reflection zone (reserved for wake-up alarm banner) ---------- */
 .m-centre {
   display: flex;
   flex-direction: column;
@@ -222,97 +255,94 @@ body.is-idle .dimmable {
   text-align: center;
 }
 
-.mirror-greeting {
-  margin: 0;
-  font-size: clamp(2.25rem, 1.25rem + 3.5vw, 4.5rem);
-  font-weight: 200;
-  letter-spacing: -0.03em;
-  color: var(--m-white);
-  opacity: 0.4;
-  transition: opacity var(--m-fade);
-}
-
-.mirror-greeting.is-present {
-  opacity: 1;
-}
-
-.mirror-subtitle {
-  margin: 1rem 0 0;
-  font-size: 0.75rem;
-  font-weight: 400;
-  letter-spacing: 0.28em;
-  text-transform: uppercase;
-  color: var(--m-faint);
-}
-
 .mirror-alarm-banner {
   display: inline-flex;
   align-items: center;
-  gap: 0.875rem;
-  padding: 1rem 2rem;
+  gap: 12px;
+  padding: 12px 24px;
   border: 1px solid var(--m-white);
-  border-radius: 999px;
+  border-radius: 8px;
   background-color: #000000;
   color: var(--m-white);
-  font-size: 1.0625rem;
-  font-weight: 300;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  animation: mirror-pulse 1.2s ease-in-out infinite;
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+  animation: mirror-pulse 1.2s var(--m-ease) infinite;
 }
 
 @keyframes mirror-pulse {
   0%, 100% {
     opacity: 1;
-    box-shadow: 0 0 28px rgba(255, 255, 255, 0.3);
   }
   50% {
     opacity: 0.45;
-    box-shadow: 0 0 4px rgba(255, 255, 255, 0.05);
   }
 }
 
 /* ---------- Bottom: metrics ---------- */
 .m-metrics {
   display: flex;
-  gap: clamp(2rem, 1rem + 3vw, 4rem);
+  gap: clamp(24px, 12px + 3cqi, 56px);
 }
 
 .mirror-metric-value {
-  margin-top: 0.5rem;
-  font-size: clamp(1.5rem, 1.1rem + 1vw, 2.25rem);
-  font-weight: 200;
-  letter-spacing: -0.02em;
+  margin-top: 8px;
+  font-size: clamp(22px, 16px + 1cqi, 34px);
+  font-weight: 300;
+  letter-spacing: 0;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- Bottom: device status ---------- */
+/* ---------- Bottom: labeled device status (serene static dots) ---------- */
 .m-status {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 1.5rem;
+  justify-content: flex-end;
+  gap: 12px 20px;
 }
 
-/* Monochrome dot pill — JS sets data-state + text, CSS draws the dot */
+.m-status-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.m-status-key {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--m-faint);
+}
+
+.m-status-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 4px;
+}
+
 .mirror-pill {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  font-size: 0.75rem;
+  gap: 8px;
+  font-family: var(--m-font-mono);
+  font-size: 12px;
   font-weight: 400;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  letter-spacing: 0;
   color: var(--m-faint);
-  transition: color 0.4s ease;
+  font-variant-numeric: tabular-nums;
+  transition: color 220ms var(--m-ease);
 }
 
 .mirror-pill::before {
   content: '';
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   border: 1px solid var(--m-faint);
   flex-shrink: 0;
+  transition: background-color 220ms var(--m-ease), border-color 220ms var(--m-ease);
 }
 
 .mirror-pill:is([data-state='online'], [data-state='on'], [data-state='motion']) {
@@ -322,59 +352,41 @@ body.is-idle .dimmable {
 .mirror-pill:is([data-state='online'], [data-state='on'], [data-state='motion'])::before {
   background-color: var(--m-white);
   border-color: var(--m-white);
-  animation: mirror-dot 2.4s ease-in-out infinite;
-}
-
-@keyframes mirror-dot {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.45); }
-  60% { box-shadow: 0 0 0 6px rgba(255, 255, 255, 0); }
 }
 
 .mirror-exit-btn {
-  margin-left: 0.5rem;
-  padding: 0.5rem 0;
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
   background: none;
-  border: 0;
-  color: #3f3f46;
+  border: 1px solid var(--m-line);
+  border-radius: 8px;
+  color: var(--m-soft);
+  opacity: 0.4;
   font-family: inherit;
-  font-size: 0.6875rem;
-  font-weight: 500;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
   text-decoration: none;
   cursor: pointer;
-  transition: color 0.2s ease;
+  transition: opacity 150ms var(--m-ease), color 150ms var(--m-ease),
+    border-color 150ms var(--m-ease), transform 150ms var(--m-ease);
 }
 
-.mirror-exit-btn:hover {
+.mirror-exit-btn:hover,
+.mirror-exit-btn:focus-visible {
+  opacity: 1;
   color: var(--m-white);
+  border-color: rgba(255, 255, 255, 0.32);
+  outline: none;
 }
 
-/* ---------- Portrait rotation (sideways-mounted monitor) ---------- */
-body.is-portrait .mirror-frame {
-  position: fixed;
-  top: 0;
-  left: 100vw;
-  width: 100vh;
-  height: 100vw;
-  min-height: 0;
-  transform-origin: top left;
-  transform: rotate(90deg);
+.mirror-exit-btn:active {
+  transform: scale(0.98);
 }
 
-body.is-portrait .m-top,
-body.is-portrait .m-bottom {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1.25rem;
-}
-
-body.is-portrait .m-weather {
-  align-items: flex-start;
-  text-align: left;
-}
-
-/* ---------- Small screens (testing on a laptop / phone) ---------- */
+/* ---------- Small screens ---------- */
 @media (max-width: 768px) {
   .m-row {
     flex-direction: column;
@@ -387,13 +399,12 @@ body.is-portrait .m-weather {
   }
 
   .m-status {
-    flex-wrap: wrap;
+    justify-content: flex-start;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .clock-colon,
-  .mirror-pill::before,
   .mirror-alarm-banner {
     animation: none !important;
   }

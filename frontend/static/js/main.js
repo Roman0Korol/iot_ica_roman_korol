@@ -1,376 +1,281 @@
-/* =====================================================================
-   Mirror Haven — shared client script
-   Loaded by index.html (Control Dashboard) and mirror.html (Kiosk).
-   Every DOM write is null-safe, so each page only updates the IDs it has.
-   ===================================================================== */
 'use strict';
 
-const POLL_MS = 1000;      // /keep_alive heartbeat
-const READINGS_MS = 5000;  // /api/readings activity table refresh
-
-let polling = true;
-
-/* ---------- Tiny DOM helpers ---------- */
-const $ = (id) => document.getElementById(id);
-
-function setText(id, text) {
-  const el = $(id);
-  if (el) el.textContent = text;
-}
-
-// Status pill contract: CSS colours the dot from data-state.
-function setStatus(id, state, text) {
-  const el = $(id);
-  if (!el) return;
-  el.dataset.state = state;
-  el.textContent = text;
-}
-
-function capitalize(word) {
-  return word ? word.charAt(0).toUpperCase() + word.slice(1) : '';
-}
-
-/* ---------- Formatting (mirrors the Jinja macros) ---------- */
-function formatDuration(seconds) {
-  const total = Math.round(Number(seconds) || 0);
-  if (total < 60) return `${total}s`;
-  const mins = Math.floor(total / 60);
-  const secs = String(total % 60).padStart(2, '0');
-  return `${mins}m ${secs}s`;
-}
-
-// SQLite drops the timezone, so a naive ISO string is really UTC.
-function parseTimestamp(value) {
-  if (!value) return null;
-  const iso = /([zZ]|[+-]\d{2}:?\d{2})$/.test(value) ? value : `${value}Z`;
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
-function formatClock(date) {
-  return date.toLocaleTimeString('en-IE', {
-    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
-  });
-}
-
-function formatStamp(date) {
-  if (!date) return '--';
-  const day = date.toLocaleDateString('en-IE', { day: '2-digit', month: 'short' });
-  return `${day}, ${formatClock(date)}`;
-}
-
-function describeReading(sensor, value) {
-  const active = Number(value) >= 1;
-  switch (sensor) {
-    case 'pir': return active ? 'Motion' : 'Standby';
-    case 'buzzer': return active ? 'Alarm' : 'Silent';
-    case 'led':
-    case 'switch': return active ? 'On' : 'Off';
-    default: return String(value);
-  }
-}
-
-/* ---------- Render /keep_alive state ---------- */
-// Which segment should look pressed — always taken from server truth.
-const ACTIVE_ACTION = {
-  led: (d) => (d.led_mode === 'auto' ? 'auto' : d.led ? 'on' : 'off'),
-  switch: (d) => (d.switch ? 'on' : 'off'),
-  buzzer: (d) => (d.buzzer ? 'alarm' : 'off'),
+const SENSOR_LABELS = {
+  pir: 'PIR sensor',
+  led: 'Ring light',
+  switch: 'Rocker switch',
+  buzzer: 'Wake-up alarm',
 };
 
-function renderSegments(data) {
-  document.querySelectorAll('.segmented[data-device]').forEach((group) => {
-    const pick = ACTIVE_ACTION[group.dataset.device];
-    if (!pick) return;
-    const active = pick(data);
-    group.querySelectorAll('button[data-action]').forEach((btn) => {
-      btn.setAttribute('aria-pressed', String(btn.dataset.action === active));
-    });
+let lastEventKey = '';
+
+function getElement(elementId) {
+  return document.getElementById(elementId);
+}
+
+function setStatusBadge(elementId, stateName, labelText) {
+  const statusBadge = getElement(elementId);
+  if (statusBadge) {
+    statusBadge.dataset.state = stateName;
+    statusBadge.textContent = labelText;
+  }
+}
+
+function formatClockTime(isoTimestamp) {
+  if (!isoTimestamp) return '';
+  const utcString = /([zZ]|[+-]\d{2}:?\d{2})$/.test(isoTimestamp) ? isoTimestamp : `${isoTimestamp}Z`;
+  const parsedDate = new Date(utcString);
+  return Number.isNaN(parsedDate.getTime())
+    ? ''
+    : parsedDate.toLocaleTimeString('en-IE', { hour12: false });
+}
+
+function formatDuration(durationSeconds) {
+  const totalSeconds = Math.round(Number(durationSeconds) || 0);
+  if (totalSeconds < 60) return `${totalSeconds}s`;
+  const minutes = Math.floor(totalSeconds / 60);
+  const remainingSeconds = String(totalSeconds % 60).padStart(2, '0');
+  return `${minutes}m ${remainingSeconds}s`;
+}
+
+function formatLastMotion(isoTimestamp) {
+  const formattedTime = formatClockTime(isoTimestamp);
+  return formattedTime ? `Last motion ${formattedTime}` : 'No motion logged yet';
+}
+
+function updateVanityClock() {
+  const clockElement = getElement('vanity-clock');
+  if (!clockElement) return;
+  const now = new Date();
+  const hours = String(now.getHours()).padStart(2, '0');
+  const minutes = String(now.getMinutes()).padStart(2, '0');
+  clockElement.textContent = `${hours}:${minutes}`;
+}
+
+/* ---------- Update Control Hub UI from /keep_alive JSON ---------- */
+function updateDashboard(statusData) {
+  const analytics = statusData.analytics || {};
+  const piStatus = Boolean(statusData.pi_online);
+  const pirStatus = Boolean(statusData.pir);
+  const ledStatus = Boolean(statusData.led);
+  const ledMode = statusData.led_mode === 'auto' ? 'Auto' : 'Manual';
+  const switchStatus = Boolean(statusData.switch);
+  const buzzerStatus = Boolean(statusData.buzzer);
+
+  setStatusBadge('hub-status', 'online', 'Online');
+  setStatusBadge('pi-status', piStatus ? 'online' : 'offline', piStatus ? 'Online' : 'Offline');
+  setStatusBadge('pir-status', pirStatus ? 'motion' : 'standby', pirStatus ? 'Motion' : 'Standby');
+  setStatusBadge('led-status', ledStatus ? 'on' : 'off', `${ledStatus ? 'On' : 'Off'} · ${ledMode}`);
+  setStatusBadge('switch-status', switchStatus ? 'on' : 'off', switchStatus ? 'On' : 'Off');
+  setStatusBadge('buzzer-status', buzzerStatus ? 'alarm' : 'silent', buzzerStatus ? 'Alarming' : 'Silent');
+
+  // Vanity mirror preview & hardware status copy
+  const vanityCard = getElement('vanity-preview');
+  if (vanityCard) {
+    vanityCard.dataset.pi = piStatus ? 'online' : 'offline';
+    vanityCard.dataset.led = ledStatus ? 'on' : 'off';
+    vanityCard.dataset.presence = pirStatus ? 'motion' : 'standby';
+    vanityCard.dataset.alarm = buzzerStatus ? 'alarm' : 'silent';
+  }
+  getElement('vanity-ring-label').textContent = buzzerStatus
+    ? 'Alarm active'
+    : ledStatus
+      ? 'Ring light on'
+      : !piStatus
+        ? 'Pi offline'
+        : 'Ring light off';
+  getElement('vanity-state-headline').textContent = !piStatus
+    ? 'Pi 3B+ unreachable'
+    : buzzerStatus
+      ? 'Wake-up alarm active'
+      : pirStatus
+        ? 'Presence at the mirror'
+        : 'Mirror in standby';
+  getElement('vanity-state-detail').textContent = !piStatus
+    ? formatLastMotion(analytics.last_seen_timestamp)
+    : buzzerStatus
+      ? 'Step to the PIR sensor or silence below'
+      : ledStatus
+        ? `${ledMode} ring illumination active`
+        : 'Waiting for PIR motion';
+  getElement('vanity-mode-foot').textContent = ledMode;
+  getElement('vanity-switch-foot').textContent = switchStatus ? 'On' : 'Off';
+
+  // Ring light & Rocker switch segmented highlights + Wake-up alarm CTA
+  const activeLedAction = statusData.led_mode === 'auto' ? 'auto' : ledStatus ? 'on' : 'off';
+  document.querySelectorAll('[data-device="led"] button').forEach((segmentButton) => {
+    segmentButton.setAttribute('aria-pressed', String(segmentButton.dataset.action === activeLedAction));
   });
-}
 
-function renderAnalytics(a) {
-  setText('analytics-motion', String(a.total_motion_events ?? 0));
-  setText('analytics-session', formatDuration(a.active_session_seconds));
-  setText(
-    'analytics-latency',
-    a.last_alarm_latency_seconds == null
-      ? '--'
-      : `${Number(a.last_alarm_latency_seconds).toFixed(1)}s`,
-  );
-  const seen = parseTimestamp(a.last_seen_timestamp);
-  setText('analytics-last-seen', seen ? formatClock(seen) : '--');
-}
+  const activeSwitchAction = switchStatus ? 'on' : 'off';
+  document.querySelectorAll('[data-device="switch"] button').forEach((segmentButton) => {
+    segmentButton.setAttribute('aria-pressed', String(segmentButton.dataset.action === activeSwitchAction));
+  });
 
-const IDLE_MS = 60000;  // fade the glass after 60s without motion
-const mirror = { present: false, alarm: false, lastMotionAt: Date.now() };
+  const alarmButton = getElement('alarm-action-btn');
+  alarmButton.dataset.action = buzzerStatus ? 'off' : 'alarm';
+  alarmButton.dataset.state = buzzerStatus ? 'alarming' : 'idle';
+  alarmButton.textContent = buzzerStatus ? 'Silence alarm' : 'Trigger alarm';
 
-function timeOfDayGreeting(hour) {
-  if (hour < 12) return 'Good morning';
-  if (hour < 18) return 'Good afternoon';
-  return 'Good evening';
-}
+  // Routine telemetry KPIs
+  getElement('analytics-motion').textContent = String(analytics.total_motion_events ?? 0);
+  getElement('analytics-session').textContent = formatDuration(analytics.active_session_seconds);
+  getElement('analytics-latency').textContent = analytics.last_alarm_latency_seconds == null
+    ? '--'
+    : `${Number(analytics.last_alarm_latency_seconds).toFixed(1)}s`;
+  getElement('analytics-last-seen').textContent = formatClockTime(analytics.last_seen_timestamp) || '--';
 
-function renderGreeting() {
-  const el = $('mirror-greeting');
-  if (!el) return;
-  const greeting = timeOfDayGreeting(new Date().getHours());
-  const name = capitalize(document.body.dataset.username || '');
-  el.textContent = mirror.present && name ? `${greeting}, ${name}` : greeting;
-  el.classList.toggle('is-present', mirror.present);
-}
-
-// Burn-in care: dim everything except the clock when nobody is there.
-// Never dim while the wake-up alarm is ringing.
-function updateIdle() {
-  const idle = !mirror.present && !mirror.alarm && Date.now() - mirror.lastMotionAt > IDLE_MS;
-  document.body.classList.toggle('is-idle', idle);
-}
-
-function renderMirror(data) {
-  if (!$('mirror-clock')) return;  // dashboard page: nothing to do
-
-  mirror.present = Boolean(data.pir);
-  mirror.alarm = Boolean(data.buzzer);
-  if (mirror.present) mirror.lastMotionAt = Date.now();
-
-  const banner = $('mirror-alarm-banner');
-  if (banner) banner.classList.toggle('d-none', !mirror.alarm);
-
-  renderGreeting();
-  updateIdle();
-}
-
-function renderState(data) {
-  setStatus('hub-status', 'online', 'Online');
-  setStatus('pi-status', data.pi_online ? 'online' : 'offline', data.pi_online ? 'Online' : 'Offline');
-  setStatus('pir-status', data.pir ? 'motion' : 'standby', data.pir ? 'Motion' : 'Standby');
-
-  const mode = data.led_mode === 'auto' ? 'Auto' : 'Manual';
-  setStatus('led-status', data.led ? 'on' : 'off', `${data.led ? 'On' : 'Off'} · ${mode}`);
-  setStatus('switch-status', data.switch ? 'on' : 'off', data.switch ? 'On' : 'Off');
-  setStatus('buzzer-status', data.buzzer ? 'alarm' : 'silent', data.buzzer ? 'Alarming' : 'Silent');
-
-  renderSegments(data);
-  renderAnalytics(data.analytics || {});
-  renderMirror(data);
-}
-
-function goToLogin() {
-  polling = false;
-  window.location.assign('/login');
-}
-
-/* ---------- 1s heartbeat (setTimeout chain = no overlapping requests) ---------- */
-async function pollKeepAlive() {
-  try {
-    const res = await fetch('/keep_alive', { cache: 'no-store', headers: { Accept: 'application/json' } });
-    if (res.status === 401) return goToLogin();
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    renderState(await res.json());
-  } catch (err) {
-    console.warn('[keep_alive]', err);
-    setStatus('hub-status', 'offline', 'Offline');
-  } finally {
-    if (polling) setTimeout(pollKeepAlive, POLL_MS);
+  // Refresh Activity table only when hardware state or telemetry changes
+  const currentEventKey = `${statusData.pir}|${statusData.led}|${statusData.switch}|${statusData.buzzer}|${analytics.total_motion_events ?? 0}|${analytics.last_seen_timestamp ?? ''}`;
+  if (currentEventKey !== lastEventKey) {
+    lastEventKey = currentEventKey;
+    loadReadings();
   }
 }
 
-/* ---------- Activity table (textContent only = XSS-safe) ---------- */
-function makeCell(text, className = '') {
-  const td = document.createElement('td');
-  td.textContent = text;
-  if (className) td.className = className;
-  return td;
+/* ---------- 1s /keep_alive heartbeat ---------- */
+async function keepAlive() {
+  const syncIndicator = getElement('activity-sync-status');
+  const syncText = getElement('activity-sync-text');
+
+  try {
+    const response = await fetch('/keep_alive', { cache: 'no-store' });
+    if (response.status === 401) return window.location.assign('/login');
+    if (!response.ok) throw new Error(response.status);
+    updateDashboard(await response.json());
+    if (syncIndicator) syncIndicator.dataset.state = 'live';
+    if (syncText) syncText.textContent = 'Live';
+  } catch {
+    setStatusBadge('hub-status', 'offline', 'Offline');
+    if (syncIndicator) syncIndicator.dataset.state = 'offline';
+    if (syncText) syncText.textContent = 'Offline';
+  }
+  setTimeout(keepAlive, 1000);
 }
 
-function buildReadingRow(reading) {
-  const tr = document.createElement('tr');
-
-  const chipCell = document.createElement('td');
-  const chip = document.createElement('span');
-  chip.className = 'sensor-chip';
-  chip.textContent = reading.sensor;
-  chipCell.append(chip);
-
-  tr.append(
-    makeCell(`#${reading.id}`, 'ps-4 text-muted-mh'),
-    chipCell,
-    makeCell(describeReading(reading.sensor, reading.content), 'fw-medium'),
-    makeCell(formatStamp(parseTimestamp(reading.date_timestamp)), 'pe-4 text-end text-muted-mh'),
-  );
-  return tr;
-}
-
-function buildEmptyRow() {
-  const tr = document.createElement('tr');
-  const td = makeCell('No telemetry yet. Use a control above to log the first event.', 'text-center text-muted-mh py-5');
-  td.colSpan = 4;
-  tr.append(td);
-  return tr;
-}
-
+/* ---------- Activity log table (event-driven refresh, XSS-safe textContent) ---------- */
 async function loadReadings() {
-  const body = $('readings-body');
-  if (!body) return;
-  try {
-    const res = await fetch('/api/readings?limit=20', { cache: 'no-store', headers: { Accept: 'application/json' } });
-    if (res.status === 401) return goToLogin();
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const readings = await res.json();
-    body.replaceChildren(...(readings.length ? readings.map(buildReadingRow) : [buildEmptyRow()]));
-  } catch (err) {
-    console.warn('[readings]', err);
-  }
-}
+  const readingsBody = getElement('readings-body');
+  if (!readingsBody) return;
 
-async function readingsLoop() {
-  await loadReadings();
-  if (polling && $('readings-body')) setTimeout(readingsLoop, READINGS_MS);
+  try {
+    const response = await fetch('/api/readings?limit=20', { cache: 'no-store' });
+    if (!response.ok) return;
+    const readingsList = await response.json();
+
+    const tableRows = readingsList.map((reading) => {
+      const isActive = Number(reading.content) >= 1;
+      const tableRow = document.createElement('tr');
+      if (reading.id != null) tableRow.title = `Event #${reading.id}`;
+
+      const deviceCell = document.createElement('td');
+      const deviceLabel = document.createElement('span');
+      deviceLabel.className = 'device-label';
+      deviceLabel.dataset.sensor = reading.sensor;
+      deviceLabel.dataset.active = String(isActive);
+      deviceLabel.textContent = SENSOR_LABELS[reading.sensor] || reading.sensor;
+      deviceCell.append(deviceLabel);
+
+      const stateCell = document.createElement('td');
+      const stateText = document.createElement('span');
+      stateText.className = 'state-text';
+      stateText.dataset.tone = !isActive
+        ? 'off'
+        : reading.sensor === 'buzzer'
+          ? 'alarm'
+          : reading.sensor === 'pir'
+            ? 'motion'
+            : 'on';
+      stateText.textContent = reading.sensor === 'pir'
+        ? (isActive ? 'Motion' : 'Standby')
+        : reading.sensor === 'buzzer'
+          ? (isActive ? 'Alarm' : 'Silent')
+          : (isActive ? 'On' : 'Off');
+      stateCell.append(stateText);
+
+      const timeCell = document.createElement('td');
+      timeCell.className = 'activity-time mono text-end';
+      timeCell.textContent = formatClockTime(reading.date_timestamp) || '--';
+
+      tableRow.append(deviceCell, stateCell, timeCell);
+      return tableRow;
+    });
+
+    if (tableRows.length) readingsBody.replaceChildren(...tableRows);
+  } catch {
+    // Keep existing server-rendered rows if fetch fails
+  }
 }
 
 /* ---------- Actuator commands: POST /actuators/{device}/{action} ---------- */
-async function sendCommand(device, action) {
-  const group = document.querySelector(`.segmented[data-device="${device}"]`);
-  group?.classList.remove('is-error');
-  group?.classList.add('is-busy');
-  group?.setAttribute('aria-busy', 'true');
+async function sendCommand(deviceName, actionName) {
+  const controlGroup = document.querySelector(`[data-device="${deviceName}"]`);
+  controlGroup?.classList.add('is-busy');
 
   try {
-    const res = await fetch(`/actuators/${encodeURIComponent(device)}/${encodeURIComponent(action)}`, {
-      method: 'POST',
-      headers: { Accept: 'application/json' },
-    });
-    if (res.status === 401) return goToLogin();
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    renderState(await res.json());
+    const endpoint = `/actuators/${encodeURIComponent(deviceName)}/${encodeURIComponent(actionName)}`;
+    const response = await fetch(endpoint, { method: 'POST' });
+    if (response.status === 401) return window.location.assign('/login');
+    if (!response.ok) throw new Error(response.status);
+    updateDashboard(await response.json());
     loadReadings();
-  } catch (err) {
-    console.error(`[sendCommand] ${device}/${action}`, err);
-    if (group) {
-      group.classList.add('is-error');
-      setTimeout(() => group.classList.remove('is-error'), 1200);
+  } catch {
+    controlGroup?.classList.add('is-error');
+    setTimeout(() => controlGroup?.classList.remove('is-error'), 1000);
+  } finally {
+    controlGroup?.classList.remove('is-busy');
+  }
+}
+
+/* ---------- Local card preferences (auto-off timeout & wake-up schedule) ---------- */
+function initLocalPrefs() {
+  const timeoutGroup = getElement('led-timeout-group');
+  const applyLedTimeout = (selectedTimeout) => {
+    const timeoutLabel = getElement('led-timeout-label');
+    if (timeoutLabel) timeoutLabel.textContent = selectedTimeout;
+    timeoutGroup?.querySelectorAll('button').forEach((timeoutButton) => {
+      timeoutButton.setAttribute('aria-pressed', String(timeoutButton.dataset.timeout === selectedTimeout));
+    });
+  };
+  applyLedTimeout(localStorage.getItem('mh-led-timeout') || '30s');
+  timeoutGroup?.addEventListener('click', (clickEvent) => {
+    const selectedTimeout = clickEvent.target.closest('button')?.dataset.timeout;
+    if (selectedTimeout) {
+      localStorage.setItem('mh-led-timeout', selectedTimeout);
+      applyLedTimeout(selectedTimeout);
     }
-  } finally {
-    group?.classList.remove('is-busy');
-    group?.removeAttribute('aria-busy');
-  }
-}
-
-/* ---------- Mirror kiosk clock (local, no network) ---------- */
-function tickClock() {
-  const now = new Date();
-  const clock = $('mirror-clock');
-  if (clock) {
-    const hh = clock.querySelector('[data-clock="hh"]');
-    const mm = clock.querySelector('[data-clock="mm"]');
-    if (hh) hh.textContent = String(now.getHours()).padStart(2, '0');
-    if (mm) mm.textContent = String(now.getMinutes()).padStart(2, '0');
-  }
-  setText('mirror-date', now.toLocaleDateString('en-IE', { weekday: 'long', day: 'numeric', month: 'long' }));
-  renderGreeting();
-  updateIdle();
-}
-
-/* ---------- Mirror weather: GET /api/weather (server caches Open-Meteo for 10 min) ---------- */
-const WEATHER_MS = 10 * 60 * 1000;
-const WEATHER_ICONS = new Set([
-  'sun', 'moon', 'cloud', 'cloud-sun', 'cloud-moon', 'fog', 'drizzle', 'rain', 'snow', 'storm',
-]);
-
-const degrees = (value) => `${Math.round(Number(value))}°`;
-
-function iconHref(icon) {
-  return `#wi-${WEATHER_ICONS.has(icon) ? icon : 'cloud'}`;
-}
-
-function buildHour(hour) {
-  const li = document.createElement('li');
-  li.className = 'w-hour';
-
-  const time = document.createElement('span');
-  time.className = 'w-hour-time';
-  time.textContent = hour.time;
-
-  const svgNS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(svgNS, 'svg');
-  svg.setAttribute('class', 'm-icon');
-  svg.setAttribute('aria-hidden', 'true');
-  const use = document.createElementNS(svgNS, 'use');
-  use.setAttribute('href', iconHref(hour.icon));
-  svg.append(use);
-
-  const temp = document.createElement('span');
-  temp.className = 'w-hour-temp';
-  temp.textContent = degrees(hour.temperature);
-
-  li.title = hour.label;
-  li.append(time, svg, temp);
-  return li;
-}
-
-function renderWeather(w) {
-  const box = $('mirror-weather');
-  if (!box) return;
-  $('weather-icon')?.setAttribute('href', iconHref(w.icon));
-  setText('weather-temp', degrees(w.temperature));
-  setText('weather-label', w.label);
-  setText('weather-hilo', `H ${degrees(w.high)} · L ${degrees(w.low)}`);
-  setText('weather-feels', `Feels ${degrees(w.feels_like)}`);
-  setText('weather-city', w.city);
-  $('weather-hourly')?.replaceChildren(...(w.hourly || []).map(buildHour));
-  box.classList.toggle('is-stale', Boolean(w.stale));
-  box.hidden = false;
-}
-
-async function loadWeather() {
-  const box = $('mirror-weather');
-  if (!box) return;
-  try {
-    const res = await fetch('/api/weather', { cache: 'no-store', headers: { Accept: 'application/json' } });
-    if (res.status === 401) return goToLogin();
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    renderWeather(await res.json());
-  } catch (err) {
-    // Quiet failure: keep the last good forecast, or stay hidden if none yet.
-    console.warn('[weather]', err);
-  } finally {
-    if (polling) setTimeout(loadWeather, WEATHER_MS);
-  }
-}
-
-/* ---------- Mirror orientation toggle (landscape / portrait) ---------- */
-const ORIENTATION_KEY = 'mh-mirror-orientation';
-
-function applyOrientation(mode) {
-  const portrait = mode === 'portrait';
-  document.body.classList.toggle('is-portrait', portrait);
-  const btn = $('mirror-rotate');
-  if (btn) {
-    btn.textContent = portrait ? 'Landscape' : 'Portrait';
-    btn.setAttribute('aria-pressed', String(portrait));
-  }
-}
-
-function initOrientation() {
-  const btn = $('mirror-rotate');
-  if (!btn) return;
-  applyOrientation(localStorage.getItem(ORIENTATION_KEY) || 'landscape');
-  btn.addEventListener('click', () => {
-    const next = document.body.classList.contains('is-portrait') ? 'landscape' : 'portrait';
-    localStorage.setItem(ORIENTATION_KEY, next);
-    applyOrientation(next);
   });
+
+  const scheduleTimeInput = getElement('alarm-schedule-time');
+  const scheduleToggleButton = getElement('alarm-schedule-toggle');
+  const alarmSchedule = JSON.parse(localStorage.getItem('mh-alarm-schedule') || '{"enabled":false,"time":"07:30"}');
+  const syncAlarmSchedule = () => {
+    scheduleTimeInput.value = alarmSchedule.time;
+    scheduleToggleButton.setAttribute('aria-checked', String(alarmSchedule.enabled));
+    getElement('vanity-schedule-foot').textContent = alarmSchedule.enabled ? alarmSchedule.time : 'Off';
+    localStorage.setItem('mh-alarm-schedule', JSON.stringify(alarmSchedule));
+  };
+  if (scheduleTimeInput && scheduleToggleButton) {
+    syncAlarmSchedule();
+    scheduleToggleButton.addEventListener('click', () => {
+      alarmSchedule.enabled = !alarmSchedule.enabled;
+      syncAlarmSchedule();
+    });
+    scheduleTimeInput.addEventListener('change', () => {
+      alarmSchedule.time = scheduleTimeInput.value || '07:30';
+      syncAlarmSchedule();
+    });
+  }
 }
 
 /* ---------- Boot ---------- */
 document.addEventListener('DOMContentLoaded', () => {
-  if ($('mirror-clock')) {
-    initOrientation();
-    tickClock();
-    setInterval(tickClock, 1000);
-    loadWeather();
+  const topbar = document.querySelector('.mh-topbar');
+  if (topbar) {
+    window.addEventListener('scroll', () => topbar.classList.toggle('is-scrolled', window.scrollY > 4), { passive: true });
   }
-  pollKeepAlive();
-  readingsLoop();
+  updateVanityClock();
+  setInterval(updateVanityClock, 15000);
+  initLocalPrefs();
+  keepAlive();
 });

@@ -94,7 +94,7 @@ flowchart LR
 
 ---
 
-##  Security Model (At Rest & In Transit)
+## 🔒 Security Model (At Rest & In Transit)
 
 1. **Web Authentication**: Bcrypt password hashing (`pwdlib`) + signed `HttpOnly` session cookies protecting `/`, `/mirror`, `/keep_alive`, `/status=...`, and `/api/...`.
 2. **MQTT Broker Hardening**: `allow_anonymous false`, PBKDF2 hashed `password_file`, and topic-level `acl_file` isolating `mirror_pi` and `fastapi_server`.
@@ -103,7 +103,52 @@ flowchart LR
 
 ---
 
-##  Repository Structure
+## 🚀 Running the Project Locally
+
+### 1. Configure Local Environment (`.env`)
+Make sure your local `.env` configuration file exists in the root folder:
+
+```powershell
+# Copy template to .env if you haven't already
+Copy-Item .env.example .env
+```
+
+> [!NOTE] Default Testing Credentials
+> - **Username**: `roman`
+> - **Password**: `MirrorHaven2026!`
+> - **Database**: Automatically created at `./data/readings.db` on first run
+
+---
+
+### 2. Install Dependencies & Start the Server
+
+From the `iot_ica_roman_korol` folder:
+
+```powershell
+# Sync project dependencies
+uv sync
+
+# Launch the FastAPI web server with hot-reload
+uv run python -m uvicorn main:app --reload --port 8000
+```
+
+> [!TIP] Standalone HTTP Mode
+> If the local Mosquitto broker is not currently running, the server gracefully runs in **HTTP-only mode**, so you can develop and test the web dashboard, login, and database routes immediately.
+
+---
+
+### 3. Open in Browser
+
+- 🔐 **Sign In**: [http://127.0.0.1:8000/login](http://127.0.0.1:8000/login)
+- 🎛️ **Control Dashboard**: [http://127.0.0.1:8000/](http://127.0.0.1:8000/)
+- 🪞 **Smart Mirror Kiosk Overlay**: [http://127.0.0.1:8000/mirror](http://127.0.0.1:8000/mirror)
+- 📚 **Interactive API Docs (Swagger)**: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
+
+*(Full Docker Compose multi-container stack and Raspberry Pi client startup will be added in Steps 4 and 5).*
+
+---
+
+## 📂 Repository Structure
 
 ```text
 iot_ica_roman_korol/

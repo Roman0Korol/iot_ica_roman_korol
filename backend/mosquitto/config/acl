@@ -1,0 +1,9 @@
+# Raspberry Pi 3B+ Edge Controller: publish sensor telemetry, receive actuator commands
+user mirror_pi
+topic write sensors/#
+topic read actuators/#
+
+# FastAPI Cloud Hub: receive sensor telemetry, publish actuator commands
+user fastapi_server
+topic read sensors/#
+topic write actuators/#

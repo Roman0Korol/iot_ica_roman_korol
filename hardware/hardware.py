@@ -8,5 +8,4 @@ Target Hardware (Verified on romanpi.local — Raspberry Pi 3 Model B Plus Rev 1
 - Switch ON Servo:         AngularServo(12, min_angle=-90, max_angle=90, initial_angle=0)
 - Switch OFF Servo:        AngularServo(13, min_angle=-90, max_angle=90, initial_angle=0)
 
-We will implement this module step-by-step using TDD and the Predict-Run-Observe loop.
 """

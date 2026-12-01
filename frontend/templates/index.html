@@ -1,7 +1,7 @@
 {% extends "layout.html" %}
 
 {% block content %}
-{#- Same formatting rules as formatDuration() / describeReading() in main.js -#}
+{#- Formatting mirrors main.js helpers so first paint matches live updates -#}
 {% macro duration(seconds) -%}
   {%- set s = (seconds or 0) | round | int -%}
   {%- if s < 60 -%}{{ s }}s{%- else -%}{{ s // 60 }}m {{ '%02d' | format(s % 60) }}s{%- endif -%}
@@ -13,235 +13,381 @@
   {%- elif sensor in ['led', 'switch'] -%}{{ 'On' if active else 'Off' }}
   {%- else -%}{{ value }}{%- endif -%}
 {%- endmacro %}
+{% macro reading_tone(sensor, value) -%}
+  {%- set active = value >= 1 -%}
+  {%- if not active -%}off
+  {%- elif sensor == 'buzzer' -%}alarm
+  {%- elif sensor == 'pir' -%}motion
+  {%- else -%}on{%- endif -%}
+{%- endmacro %}
+{% macro sensor_name(sensor) -%}
+  {%- if sensor == 'pir' -%}PIR sensor
+  {%- elif sensor == 'led' -%}Ring light
+  {%- elif sensor == 'switch' -%}Rocker switch
+  {%- elif sensor == 'buzzer' -%}Wake-up alarm
+  {%- else -%}{{ sensor | capitalize }}{%- endif -%}
+{%- endmacro %}
 
-<!-- Header: greeting + live connectivity strip -->
-<section class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4 mb-lg-5">
+<!-- Page header -->
+<section class="mh-page-head mh-enter">
   <div>
-    <p class="eyebrow mb-1">Control Dashboard</p>
-    <h1 class="mh-title mb-0">Hello, {{ user.username | capitalize }}</h1>
-  </div>
-
-  <div class="d-flex flex-wrap align-items-center gap-2">
-    <div class="status-strip">
-      <span class="status-item">
-        <span class="eyebrow">Hub</span>
-        <span id="hub-status" class="status-pill" data-state="online">Online</span>
-      </span>
-      <span class="status-item">
-        <span class="eyebrow">Pi 3B+</span>
-        <span id="pi-status" class="status-pill" data-state="{{ 'online' if data.pi_online else 'offline' }}">{{ 'Online' if data.pi_online else 'Offline' }}</span>
-      </span>
-      <span class="status-item">
-        <span class="eyebrow">Presence</span>
-        <span id="pir-status" class="status-pill" data-state="{{ 'motion' if data.pir else 'standby' }}">{{ 'Motion' if data.pir else 'Standby' }}</span>
-      </span>
-    </div>
-
-    <a href="{{ url_for('mirror_kiosk_page') }}" class="btn btn-mh-ghost d-inline-flex align-items-center gap-2">
-      <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
-        <line x1="8" y1="21" x2="16" y2="21"></line>
-        <line x1="12" y1="17" x2="12" y2="21"></line>
-      </svg>
-      <span>Open mirror</span>
-    </a>
+    <h1 class="mh-title">Control hub</h1>
+    <p class="mh-subtitle">Raspberry Pi 3B+ mirror lighting, rocker servos, and wake-up alarm</p>
   </div>
 </section>
 
-<!-- Row 1: MLO3 routine stream analytics -->
-<section class="row g-3 g-lg-4 mb-3 mb-lg-4" aria-label="Routine analytics">
-  <div class="col-6 col-lg-3">
-    <div class="tile p-4 h-100">
-      <div class="d-flex justify-content-between align-items-start mb-4">
-        <span class="eyebrow">Motion events</span>
-        <span class="tile-icon">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-          </svg>
-        </span>
+<!-- 2-column studio: workspace (left) + tabular Activity rail (right) -->
+<div class="mh-studio-grid">
+  <div class="mh-workspace-col">
+    <!-- Hero moment: physical two-way vanity mirror + live hardware readout -->
+    <article
+      id="vanity-preview"
+      class="tile vanity-card mh-enter mh-enter-2"
+      data-pi="{{ 'online' if data.pi_online else 'offline' }}"
+      data-led="{{ 'on' if data.led else 'off' }}"
+      data-presence="{{ 'motion' if data.pir else 'standby' }}"
+      data-alarm="{{ 'alarm' if data.buzzer else 'silent' }}"
+      title="GPIO pins: PIR BCM 23 · Buzzer BCM 24 · Ring LED BCM 25"
+    >
+      <div class="vanity-stage" aria-hidden="true">
+        <div class="vanity-mirror-object">
+          <div class="vanity-ring">
+            <div class="vanity-glass-face">
+              <span id="vanity-clock" class="vanity-glass-clock">--:--</span>
+              <span class="vanity-glass-icon" aria-hidden="true">
+                <svg class="v-icon-standby" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                </svg>
+                <svg class="v-icon-offline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="2" y1="2" x2="22" y2="22"></line>
+                  <path d="M8.5 16.5a5 5 0 0 1 7 0"></path>
+                  <path d="M2 8.82a15 15 0 0 1 4.17-2.65"></path>
+                  <path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"></path>
+                  <path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"></path>
+                  <path d="M5 13a10 10 0 0 1 5.24-2.76"></path>
+                  <line x1="12" y1="20" x2="12.01" y2="20"></line>
+                </svg>
+                <svg class="v-icon-motion" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="8" r="4"></circle>
+                  <path d="M5 20a7 7 0 0 1 14 0"></path>
+                </svg>
+                <svg class="v-icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="4"></circle>
+                  <line x1="12" y1="2" x2="12" y2="4"></line>
+                  <line x1="12" y1="20" x2="12" y2="22"></line>
+                  <line x1="4.93" y1="4.93" x2="6.34" y2="6.34"></line>
+                  <line x1="17.66" y1="17.66" x2="19.07" y2="19.07"></line>
+                  <line x1="2" y1="12" x2="4" y2="12"></line>
+                  <line x1="20" y1="12" x2="22" y2="12"></line>
+                  <line x1="4.93" y1="19.07" x2="6.34" y2="17.66"></line>
+                  <line x1="17.66" y1="6.34" x2="19.07" y2="4.93"></line>
+                </svg>
+                <svg class="v-icon-alarm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                </svg>
+              </span>
+              <span class="vanity-glass-sensor"></span>
+            </div>
+          </div>
+        </div>
       </div>
-      <div id="analytics-motion" class="kpi-value">{{ analytics.total_motion_events }}</div>
-      <p class="kpi-caption mt-1 mb-0">PIR triggers logged</p>
-    </div>
-  </div>
 
-  <div class="col-6 col-lg-3">
-    <div class="tile p-4 h-100">
-      <div class="d-flex justify-content-between align-items-start mb-4">
-        <span class="eyebrow">Active session</span>
-        <span class="tile-icon">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="10"></circle>
-            <polyline points="12 6 12 12 16 14"></polyline>
-          </svg>
-        </span>
-      </div>
-      <div id="analytics-session" class="kpi-value">{{ duration(analytics.active_session_seconds) }}</div>
-      <p class="kpi-caption mt-1 mb-0">Time at the mirror</p>
-    </div>
-  </div>
+      <div class="vanity-info">
+        <div
+          class="vanity-status-dock"
+          aria-label="Live connectivity"
+          tabindex="0"
+          title="Hover for full Hub, Pi 3B+, and Presence status"
+        >
+          <span class="status-item">
+            <span class="status-item-label">Hub</span>
+            <span id="hub-status" class="status-pill" data-state="online">Online</span>
+          </span>
+          <span class="status-sep" aria-hidden="true"></span>
+          <span class="status-item">
+            <span class="status-item-label">Pi 3B+</span>
+            <span id="pi-status" class="status-pill" data-state="{{ 'online' if data.pi_online else 'offline' }}">{{ 'Online' if data.pi_online else 'Offline' }}</span>
+          </span>
+          <span class="status-sep" aria-hidden="true"></span>
+          <span class="status-item">
+            <span class="status-item-label">Presence</span>
+            <span id="pir-status" class="status-pill" data-state="{{ 'motion' if data.pir else 'standby' }}">{{ 'Motion' if data.pir else 'Standby' }}</span>
+          </span>
+        </div>
 
-  <div class="col-6 col-lg-3">
-    <div class="tile p-4 h-100">
-      <div class="d-flex justify-content-between align-items-start mb-4">
-        <span class="eyebrow">Wake-up latency</span>
-        <span class="tile-icon">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
-            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
-          </svg>
-        </span>
-      </div>
-      <div id="analytics-latency" class="kpi-value">
-        {%- if analytics.last_alarm_latency_seconds is not none -%}
-          {{ '%.1f' | format(analytics.last_alarm_latency_seconds) }}s
-        {%- else -%}
-          --
-        {%- endif -%}
-      </div>
-      <p class="kpi-caption mt-1 mb-0">Alarm to first motion</p>
-    </div>
-  </div>
+        <div class="vanity-banner-copy">
+          <div class="vanity-banner-eyebrow">
+            <span>Vanity glass</span>
+            <span class="vanity-sep" aria-hidden="true">&middot;</span>
+            <span id="vanity-ring-label" class="vanity-ring-indicator">
+              {%- if data.buzzer -%}
+                Alarm active
+              {%- elif data.led -%}
+                Ring light on
+              {%- elif not data.pi_online -%}
+                Pi offline
+              {%- else -%}
+                Ring light off
+              {%- endif -%}
+            </span>
+          </div>
 
-  <div class="col-6 col-lg-3">
-    <div class="tile p-4 h-100">
-      <div class="d-flex justify-content-between align-items-start mb-4">
-        <span class="eyebrow">Last presence</span>
-        <span class="tile-icon">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-            <circle cx="12" cy="7" r="4"></circle>
-          </svg>
-        </span>
-      </div>
-      <div id="analytics-last-seen" class="kpi-value">
-        {%- if analytics.last_seen_timestamp -%}
-          {{ analytics.last_seen_timestamp.strftime('%H:%M:%S') }}
-        {%- else -%}
-          --
-        {%- endif -%}
-      </div>
-      <p class="kpi-caption mt-1 mb-0">Most recent motion</p>
-    </div>
-  </div>
-</section>
+          <h2 id="vanity-state-headline" class="vanity-state-headline">
+            {%- if not data.pi_online -%}
+              Pi 3B+ unreachable
+            {%- elif data.buzzer -%}
+              Wake-up alarm active
+            {%- elif data.pir -%}
+              Presence at the mirror
+            {%- else -%}
+              Mirror in standby
+            {%- endif -%}
+          </h2>
 
-<!-- Row 2: Actuator tiles -->
-<section class="row g-3 g-lg-4 mb-3 mb-lg-4" aria-label="Hardware controls">
-  <!-- Vanity ring light -->
-  <div class="col-md-6 col-lg-4">
-    <article class="tile p-4 h-100 d-flex flex-column">
-      <div class="d-flex justify-content-between align-items-start mb-4">
-        <span class="tile-icon tile-icon-accent">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="5"></circle>
-            <line x1="12" y1="1" x2="12" y2="3"></line>
-            <line x1="12" y1="21" x2="12" y2="23"></line>
-            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-            <line x1="1" y1="12" x2="3" y2="12"></line>
-            <line x1="21" y1="12" x2="23" y2="12"></line>
-            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-          </svg>
-        </span>
-        <span id="led-status" class="status-pill" data-state="{{ 'on' if data.led else 'off' }}">{{ 'On' if data.led else 'Off' }} &middot; {{ 'Auto' if data.led_mode == 'auto' else 'Manual' }}</span>
-      </div>
-      <h2 class="tile-title mb-1">Vanity ring light</h2>
-      <p class="tile-meta mb-4">BCM 25 &middot; Auto lights up for 30s on motion</p>
-      <div class="segmented segmented-block mt-auto" role="group" aria-label="Ring light mode" data-device="led">
-        <button type="button" data-action="auto" aria-pressed="{{ 'true' if data.led_mode == 'auto' else 'false' }}" onclick="sendCommand('led', 'auto')">Auto</button>
-        <button type="button" data-action="on" aria-pressed="{{ 'true' if data.led_mode != 'auto' and data.led else 'false' }}" onclick="sendCommand('led', 'on')">Force on</button>
-        <button type="button" data-action="off" aria-pressed="{{ 'true' if data.led_mode != 'auto' and not data.led else 'false' }}" onclick="sendCommand('led', 'off')">Force off</button>
+          <p id="vanity-state-detail" class="vanity-state-detail">
+            {%- if not data.pi_online -%}
+              {%- if analytics.last_seen_timestamp -%}
+                Last motion {{ analytics.last_seen_timestamp.strftime('%H:%M:%S') }} UTC
+              {%- else -%}
+                No motion logged yet
+              {%- endif -%}
+            {%- elif data.buzzer -%}
+              Step to the PIR sensor or silence below
+            {%- elif data.led and data.led_mode == 'auto' -%}
+              Auto ring illumination active on motion
+            {%- elif data.led -%}
+              Manual ring illumination active
+            {%- else -%}
+              Waiting for PIR motion
+            {%- endif -%}
+          </p>
+        </div>
+
+        <div class="vanity-specs" aria-label="Quick hardware readout">
+          <div class="vanity-spec-item">
+            <span class="vanity-spec-key">Ring light</span>
+            <span id="vanity-mode-foot" class="vanity-spec-val">{{ 'Auto' if data.led_mode == 'auto' else 'Manual' }}</span>
+          </div>
+          <div class="vanity-spec-item">
+            <span class="vanity-spec-key">Rocker</span>
+            <span id="vanity-switch-foot" class="vanity-spec-val">{{ 'On' if data.switch else 'Off' }}</span>
+          </div>
+          <div class="vanity-spec-item">
+            <span class="vanity-spec-key">Wake schedule</span>
+            <span id="vanity-schedule-foot" class="vanity-spec-val">Off</span>
+          </div>
+        </div>
       </div>
     </article>
+
+    <!-- Hardware controls -->
+    <section class="mh-band mh-enter mh-enter-2" aria-label="Hardware controls">
+      <div class="mh-section-head">
+        <h2 class="section-label">Hardware controls</h2>
+      </div>
+
+      <div class="actuator-grid">
+        <!-- Vanity ring light -->
+        <article class="tile actuator-card" data-control="led" title="GPIO BCM 25 — Vanity ring LED">
+          <div class="actuator-top">
+            <div class="actuator-heading">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="5"></circle>
+                <line x1="12" y1="1" x2="12" y2="3"></line>
+                <line x1="12" y1="21" x2="12" y2="23"></line>
+                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                <line x1="1" y1="12" x2="3" y2="12"></line>
+                <line x1="21" y1="12" x2="23" y2="12"></line>
+                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+              </svg>
+              <h3 class="tile-title">Vanity ring light</h3>
+            </div>
+            <span id="led-status" class="status-pill" data-state="{{ 'on' if data.led else 'off' }}">{{ 'On' if data.led else 'Off' }} &middot; {{ 'Auto' if data.led_mode == 'auto' else 'Manual' }}</span>
+          </div>
+
+          <div class="actuator-setting">
+            <span class="setting-label">Auto-off</span>
+            <div id="led-timeout-group" class="mini-pills seg-track" role="group" aria-label="Auto-off motion timeout">
+              <button type="button" data-timeout="15s" aria-pressed="false">15s</button>
+              <button type="button" data-timeout="30s" aria-pressed="true">30s</button>
+              <button type="button" data-timeout="60s" aria-pressed="false">60s</button>
+              <button type="button" data-timeout="2m" aria-pressed="false">2m</button>
+              <span class="seg-thumb" aria-hidden="true"></span>
+            </div>
+          </div>
+
+          <div class="segmented segmented-block seg-track" role="group" aria-label="Ring light mode" data-device="led">
+            <button type="button" data-action="auto" aria-pressed="{{ 'true' if data.led_mode == 'auto' else 'false' }}" onclick="sendCommand('led', 'auto')">Auto</button>
+            <button type="button" data-action="on" aria-pressed="{{ 'true' if data.led_mode != 'auto' and data.led else 'false' }}" onclick="sendCommand('led', 'on')">On</button>
+            <button type="button" data-action="off" aria-pressed="{{ 'true' if data.led_mode != 'auto' and not data.led else 'false' }}" onclick="sendCommand('led', 'off')">Off</button>
+            <span class="seg-thumb" aria-hidden="true"></span>
+          </div>
+        </article>
+
+        <!-- Dual-servo rocker switch -->
+        <article class="tile actuator-card" data-control="switch" title="GPIO BCM 12 (ON servo) / BCM 13 (OFF servo)">
+          <div class="actuator-top">
+            <div class="actuator-heading">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
+                <line x1="12" y1="2" x2="12" y2="12"></line>
+              </svg>
+              <h3 class="tile-title">Rocker switch</h3>
+            </div>
+            <span id="switch-status" class="status-pill" data-state="{{ 'on' if data.switch else 'off' }}">{{ 'On' if data.switch else 'Off' }}</span>
+          </div>
+
+          <div class="actuator-setting">
+            <span class="setting-label">Cycle</span>
+            <span class="setting-value">Press and release</span>
+          </div>
+
+          <div class="segmented segmented-block segmented-two seg-track" role="group" aria-label="Rocker switch state" data-device="switch">
+            <button type="button" data-action="on" aria-pressed="{{ 'true' if data.switch else 'false' }}" onclick="sendCommand('switch', 'on')">On</button>
+            <button type="button" data-action="off" aria-pressed="{{ 'false' if data.switch else 'true' }}" onclick="sendCommand('switch', 'off')">Off</button>
+            <span class="seg-thumb" aria-hidden="true"></span>
+          </div>
+        </article>
+
+        <!-- Wake-up alarm -->
+        <article class="tile actuator-card" data-control="alarm" title="GPIO BCM 24 — 3-pin active-low buzzer">
+          <div class="actuator-top">
+            <div class="actuator-heading">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+              </svg>
+              <h3 class="tile-title">Wake-up alarm</h3>
+            </div>
+            <span id="buzzer-status" class="status-pill" data-state="{{ 'alarm' if data.buzzer else 'silent' }}">{{ 'Alarming' if data.buzzer else 'Silent' }}</span>
+          </div>
+
+          <div class="actuator-setting">
+            <label for="alarm-schedule-time" class="setting-label">Schedule</label>
+            <div class="schedule-controls">
+              <input
+                id="alarm-schedule-time"
+                type="time"
+                class="mh-time-input"
+                value="07:30"
+                aria-label="Wake-up schedule time"
+              >
+              <button
+                id="alarm-schedule-toggle"
+                type="button"
+                class="mh-switch"
+                role="switch"
+                aria-checked="false"
+                aria-label="Enable wake-up schedule"
+              >
+                <span class="mh-switch-thumb" aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="alarm-action-wrap" data-device="buzzer">
+            <button
+              id="alarm-action-btn"
+              type="button"
+              class="btn-alarm-cta"
+              data-action="{{ 'off' if data.buzzer else 'alarm' }}"
+              data-state="{{ 'alarming' if data.buzzer else 'idle' }}"
+              onclick="sendCommand('buzzer', this.dataset.action)"
+            >
+              {{- 'Silence alarm' if data.buzzer else 'Trigger alarm' -}}
+            </button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Routine telemetry (numbers only) -->
+    <section class="mh-band mh-enter mh-enter-3" aria-label="Routine telemetry">
+      <div class="mh-section-head">
+        <h2 class="section-label">Routine telemetry</h2>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="tile kpi-card">
+          <span class="kpi-label">Motion events</span>
+          <div id="analytics-motion" class="kpi-value">{{ analytics.total_motion_events }}</div>
+          <p class="kpi-caption">Times you walked up</p>
+        </div>
+
+        <div class="tile kpi-card">
+          <span class="kpi-label">Active session</span>
+          <div id="analytics-session" class="kpi-value">{{ duration(analytics.active_session_seconds) }}</div>
+          <p class="kpi-caption">Time spent at the mirror</p>
+        </div>
+
+        <div class="tile kpi-card">
+          <span class="kpi-label">Wake-up latency</span>
+          <div id="analytics-latency" class="kpi-value">
+            {%- if analytics.last_alarm_latency_seconds is not none -%}
+              {{ '%.1f' | format(analytics.last_alarm_latency_seconds) }}s
+            {%- else -%}
+              --
+            {%- endif -%}
+          </div>
+          <p class="kpi-caption">Time to get up after alarm</p>
+        </div>
+
+        <div class="tile kpi-card">
+          <span class="kpi-label">Last presence</span>
+          <div id="analytics-last-seen" class="kpi-value">
+            {%- if analytics.last_seen_timestamp -%}
+              {{ analytics.last_seen_timestamp.strftime('%H:%M:%S') }}
+            {%- else -%}
+              --
+            {%- endif -%}
+          </div>
+          <p class="kpi-caption">Last time you were seen</p>
+        </div>
+      </div>
+    </section>
   </div>
 
-  <!-- Dual-servo rocker switch -->
-  <div class="col-md-6 col-lg-4">
-    <article class="tile p-4 h-100 d-flex flex-column">
-      <div class="d-flex justify-content-between align-items-start mb-4">
-        <span class="tile-icon tile-icon-accent">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
-            <line x1="12" y1="2" x2="12" y2="12"></line>
-          </svg>
+  <!-- Right rail: tabular hardware activity log -->
+  <aside class="mh-activity-col mh-enter mh-enter-3" aria-label="Telemetry activity">
+    <section class="tile activity-card">
+      <div class="activity-head">
+        <h2 class="tile-title">Activity</h2>
+        <span id="activity-sync-status" class="sync-indicator" data-state="live">
+          <span class="sync-dot" aria-hidden="true"></span>
+          <span id="activity-sync-text">Live</span>
         </span>
-        <span id="switch-status" class="status-pill" data-state="{{ 'on' if data.switch else 'off' }}">{{ 'On' if data.switch else 'Off' }}</span>
       </div>
-      <h2 class="tile-title mb-1">Rocker switch</h2>
-      <p class="tile-meta mb-4">BCM 12 / 13 &middot; Dual-servo press, retract and PWM detach</p>
-      <div class="segmented segmented-block mt-auto" role="group" aria-label="Rocker switch" data-device="switch">
-        <button type="button" data-action="on" aria-pressed="{{ 'true' if data.switch else 'false' }}" onclick="sendCommand('switch', 'on')">Press on</button>
-        <button type="button" data-action="off" aria-pressed="{{ 'false' if data.switch else 'true' }}" onclick="sendCommand('switch', 'off')">Press off</button>
-      </div>
-    </article>
-  </div>
 
-  <!-- Wake-up buzzer -->
-  <div class="col-md-12 col-lg-4">
-    <article class="tile p-4 h-100 d-flex flex-column">
-      <div class="d-flex justify-content-between align-items-start mb-4">
-        <span class="tile-icon tile-icon-alarm">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
-            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
-          </svg>
-        </span>
-        <span id="buzzer-status" class="status-pill" data-state="{{ 'alarm' if data.buzzer else 'silent' }}">{{ 'Alarming' if data.buzzer else 'Silent' }}</span>
+      <div class="activity-scroll" tabindex="0" aria-label="Recent hardware events">
+        <table class="table mh-table table-hover align-middle">
+          <thead>
+            <tr>
+              <th>Device</th>
+              <th>State</th>
+              <th class="text-end">Time</th>
+            </tr>
+          </thead>
+          <tbody id="readings-body">
+            {% for reading in readings %}
+              <tr title="Event #{{ reading.id }} &middot; {{ reading.date_timestamp.strftime('%d %b %Y, %H:%M:%S') }} UTC">
+                <td><span class="device-label" data-sensor="{{ reading.sensor }}" data-active="{{ 'true' if reading.content >= 1 else 'false' }}">{{ sensor_name(reading.sensor) }}</span></td>
+                <td><span class="state-text" data-tone="{{ reading_tone(reading.sensor, reading.content) }}">{{ reading_label(reading.sensor, reading.content) }}</span></td>
+                <td class="activity-time mono text-end">{{ reading.date_timestamp.strftime('%H:%M:%S') }}</td>
+              </tr>
+            {% else %}
+              <tr>
+                <td colspan="3" class="activity-empty">No telemetry yet — use a control to log an event</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
       </div>
-      <h2 class="tile-title mb-1">Wake-up alarm</h2>
-      <p class="tile-meta mb-4">BCM 24 &middot; Silenced here or by stepping up to the mirror</p>
-      <div class="segmented segmented-block mt-auto" role="group" aria-label="Wake-up alarm" data-device="buzzer">
-        <button type="button" data-action="alarm" aria-pressed="{{ 'true' if data.buzzer else 'false' }}" onclick="sendCommand('buzzer', 'alarm')">Trigger alarm</button>
-        <button type="button" data-action="off" aria-pressed="{{ 'false' if data.buzzer else 'true' }}" onclick="sendCommand('buzzer', 'off')">Silence</button>
-      </div>
-    </article>
-  </div>
-</section>
-
-<!-- Row 3: Live telemetry activity stream -->
-<section class="tile overflow-hidden" aria-label="Telemetry activity">
-  <div class="d-flex justify-content-between align-items-center p-4">
-    <div>
-      <h2 class="tile-title mb-1">Activity</h2>
-      <p class="tile-meta mb-0">Latest 20 telemetry events &middot; refreshes every 5s</p>
-    </div>
-    <span class="tile-icon">
-      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
-        <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
-        <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
-      </svg>
-    </span>
-  </div>
-  <div class="table-responsive">
-    <table class="table mh-table table-hover mb-0 align-middle">
-      <thead>
-        <tr>
-          <th class="ps-4">Event</th>
-          <th>Device</th>
-          <th>State</th>
-          <th class="pe-4 text-end">Time</th>
-        </tr>
-      </thead>
-      <tbody id="readings-body">
-        {% for reading in readings %}
-          <tr>
-            <td class="ps-4 text-muted-mh">#{{ reading.id }}</td>
-            <td><span class="sensor-chip">{{ reading.sensor }}</span></td>
-            <td class="fw-medium">{{ reading_label(reading.sensor, reading.content) }}</td>
-            <td class="pe-4 text-end text-muted-mh">{{ reading.date_timestamp.strftime('%d %b, %H:%M:%S') }}</td>
-          </tr>
-        {% else %}
-          <tr>
-            <td colspan="4" class="text-center text-muted-mh py-5">No telemetry yet. Use a control above to log the first event.</td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</section>
+    </section>
+  </aside>
+</div>
 {% endblock content %}
 
 {% block scripts %}

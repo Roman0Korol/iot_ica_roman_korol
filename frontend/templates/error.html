@@ -1,21 +1,13 @@
 {% extends "layout.html" %}
+{% block body_class %} hub-centered{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center py-lg-4">
-  <div class="col-12 col-md-7 col-lg-5">
-    <div class="tile p-4 p-md-5 text-center">
-      <span class="tile-icon tile-icon-alarm tile-icon-lg mb-3">
-        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="10"></circle>
-          <line x1="12" y1="8" x2="12" y2="12"></line>
-          <line x1="12" y1="16" x2="12.01" y2="16"></line>
-        </svg>
-      </span>
-      <p class="eyebrow mb-1">Error {{ status_code }}</p>
-      <h1 class="mh-title mb-3">Something went wrong</h1>
-      <p class="text-muted-mh mb-4">{{ message }}</p>
-      <a href="{{ url_for('dashboard_page') }}" class="btn btn-mh-primary px-4">Return to dashboard</a>
-    </div>
+<section class="mh-auth-shell mh-enter" aria-label="Error">
+  <div class="tile">
+    <p class="section-label mono mb-2">Error {{ status_code }}</p>
+    <h1 class="mh-title mb-2">Request could not complete</h1>
+    <p class="mh-subtitle mb-4">{{ message }}</p>
+    <a href="{{ url_for('dashboard_page') }}" class="btn-mh-primary">Back to hub</a>
   </div>
-</div>
+</section>
 {% endblock content %}

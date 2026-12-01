@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.git/
+.env
+.env.*
+data/
+*.db
+AI_Chat_Log.md
+AGENTS.md
+GEMINI.md
+.agents/

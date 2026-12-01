@@ -178,6 +178,7 @@ def login_submit(
         key=SESSION_COOKIE_NAME,
         value=token,
         httponly=True,
+        secure=request.url.scheme == "https",
         samesite="lax",
         max_age=86400,
     )
@@ -185,9 +186,14 @@ def login_submit(
 
 
 @app.get("/logout", include_in_schema=False)
-def logout():
+def logout(request: Request):
     response = RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
-    response.delete_cookie(SESSION_COOKIE_NAME)
+    response.delete_cookie(
+        SESSION_COOKIE_NAME,
+        httponly=True,
+        secure=request.url.scheme == "https",
+        samesite="lax",
+    )
     return response
 
 

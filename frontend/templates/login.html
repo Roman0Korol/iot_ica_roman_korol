@@ -1,58 +1,51 @@
 {% extends "layout.html" %}
+{% block body_class %} hub-centered{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center py-lg-4">
-  <div class="col-12 col-sm-9 col-md-6 col-lg-4">
-    <div class="text-center mb-4">
-      <span class="tile-icon tile-icon-accent tile-icon-lg mb-3">
-        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-        </svg>
-      </span>
-      <h1 class="mh-title mb-2">Welcome back</h1>
-      <p class="text-muted-mh mb-0">Sign in to your Mirror Haven hub.</p>
-    </div>
-
-    <div class="tile p-4 p-md-5">
-      {% if error %}
-        <div class="mh-alert mb-4" role="alert">
-          <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="12" y1="8" x2="12" y2="12"></line>
-            <line x1="12" y1="16" x2="12.01" y2="16"></line>
-          </svg>
-          <span>{{ error }}</span>
-        </div>
-      {% endif %}
-
-      <form method="POST" action="{{ url_for('login_submit') }}" class="d-grid gap-3">
-        <div>
-          <label for="username" class="form-label eyebrow">Username</label>
-          <input
-            type="text"
-            class="form-control mh-input"
-            id="username"
-            name="username"
-            placeholder="Enter username"
-            autocomplete="username"
-            required
-            autofocus>
-        </div>
-        <div>
-          <label for="password" class="form-label eyebrow">Password</label>
-          <input
-            type="password"
-            class="form-control mh-input"
-            id="password"
-            name="password"
-            placeholder="Enter password"
-            autocomplete="current-password"
-            required>
-        </div>
-        <button type="submit" class="btn btn-mh-primary mt-2">Sign in</button>
-      </form>
-    </div>
+<section class="mh-auth-shell mh-enter" aria-label="Sign in">
+  <div class="mh-auth-head">
+    <h1 class="mh-title">Sign in</h1>
+    <p class="mh-subtitle">Mirror Haven control hub</p>
   </div>
-</div>
+
+  <div class="tile">
+    {% if error %}
+      <div class="mh-alert" role="alert">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="8" x2="12" y2="12"></line>
+          <line x1="12" y1="16" x2="12.01" y2="16"></line>
+        </svg>
+        <span>{{ error }}</span>
+      </div>
+    {% endif %}
+
+    <form method="POST" action="{{ url_for('login_submit') }}" class="mh-form">
+      <div>
+        <label for="username" class="mh-field-label">Username</label>
+        <input
+          type="text"
+          class="mh-input"
+          id="username"
+          name="username"
+          placeholder="Username"
+          autocomplete="username"
+          required
+          autofocus>
+      </div>
+      <div>
+        <label for="password" class="mh-field-label">Password</label>
+        <input
+          type="password"
+          class="mh-input"
+          id="password"
+          name="password"
+          placeholder="Password"
+          autocomplete="current-password"
+          required>
+      </div>
+      <button type="submit" class="btn-mh-primary mt-2">Sign in</button>
+    </form>
+  </div>
+</section>
 {% endblock content %}
