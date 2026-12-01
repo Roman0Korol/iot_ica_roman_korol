@@ -19,7 +19,7 @@
 | **MLO3: Real-Time Streams** | Process real-time data streams to extract information | Streaming telemetry on `sensors/+/status`, automated vanity rules, routine session tracking |
 | **MLO4: Secure IoT Server** | Design and deploy IoT server with secure user login | FastAPI + SQLAlchemy 2.0 with bcrypt hashing, `HttpOnly` cookies, protected routes |
 | **Mosquitto Pub-Sub (10%)** | Self-hosted Mosquitto MQTT broker with auth & ACLs | Eclipse Mosquitto on Docker with `allow_anonymous false`, password file, and isolated ACLs |
-| **Cloud Deployment (10%)** | Hosted on AWS with Docker Compose and custom domain | Multi-container Docker Compose (`fastapi`, `mosquitto`, `nginx`) behind Nginx TLS |
+| **Cloud Deployment (10%)** | Hosted on AWS with Docker Compose and custom domain | Docker Compose (`fastapi_app`, `mosquitto`) behind host Nginx + Certbot HTTPS |
 | **Security at Rest/Transit (15%)** | 4-layer security protecting devices, MQTT, DB, and web | TLS 1.3 HTTPS, MQTTS (8883), untracked `.env`, locked SQLite Docker volume |
 | **Version Control (10%)** | Professional Git usage adhering to Chris Beams standards | Clean imperative commit history, zero secrets committed, full repo structure |
 
@@ -157,9 +157,8 @@ iot_ica_roman_korol/
 │   ├── models.py            # SQLAlchemy 2.0 User and Reading ORM models
 │   ├── schemas.py           # Pydantic v2 validation schemas
 │   ├── auth.py              # Bcrypt password hashing & session auth
-│   ├── analytics.py         # Real-time routine stream processing (MLO3)
-│   ├── mosquitto/           # Self-hosted Eclipse Mosquitto config & ACLs
-│   └── nginx/               # Nginx HTTPS reverse proxy configuration
+│   └── analytics.py         # Real-time routine stream processing (MLO3)
+├── mosquitto/               # Self-hosted Eclipse Mosquitto config & ACLs
 ├── frontend/                # Web UI (Jinja2 Templates & Static Assets)
 │   ├── static/              # Bootstrap 5 CSS & /keep_alive polling JS
 │   └── templates/           # Jinja2 HTML views (Dashboard, Mirror Kiosk, Login)
@@ -168,7 +167,7 @@ iot_ica_roman_korol/
 │   └── pi_client.py         # Async MQTT + GPIO edge daemon
 ├── docs/                    # Architecture diagrams & Fritzing hardware sketch
 ├── main.py                  # FastAPI + FastMQTT cloud application entrypoint
-├── docker-compose.yml       # Orchestrates FastAPI, Mosquitto, and Nginx
+├── docker-compose.yml       # Orchestrates FastAPI and Mosquitto
 ├── Dockerfile               # Python 3.14 + uv container image
 ├── pyproject.toml           # uv project dependencies
 └── .env.example             # Safe template for required environment variables

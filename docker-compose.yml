@@ -3,6 +3,8 @@ services:
     build: .
     container_name: mirror_haven_fastapi
     restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
     depends_on:
       mosquitto:
         condition: service_healthy
@@ -14,8 +16,6 @@ services:
       - SQLALCHEMY_DATABASE_URL=sqlite:///./data/readings.db
     volumes:
       - sqlite_data:/app/data
-    networks:
-      - iot_net
 
   mosquitto:
     image: eclipse-mosquitto:2
@@ -24,11 +24,9 @@ services:
     ports:
       - "8883:8883"
     volumes:
-      - ./backend/mosquitto/config:/mosquitto/config:ro
-      - ./backend/mosquitto/certs:/mosquitto/certs:ro
+      - ./mosquitto/config:/mosquitto/config:ro
+      - ./mosquitto/certs:/mosquitto/certs:ro
       - mosquitto_data:/mosquitto/data
-    networks:
-      - iot_net
     healthcheck:
       test: ["CMD-SHELL", "nc -z 127.0.0.1 1883 || exit 1"]
       interval: 5s
@@ -36,35 +34,6 @@ services:
       retries: 10
       start_period: 3s
 
-  nginx:
-    image: nginx:alpine
-    container_name: mirror_haven_nginx
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./backend/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./backend/nginx/certs:/etc/nginx/certs:ro
-      - ./backend/nginx/www:/var/www/certbot:ro
-    depends_on:
-      - fastapi_app
-    networks:
-      - iot_net
-
-  certbot:
-    image: certbot/certbot:latest
-    container_name: mirror_haven_certbot
-    restart: unless-stopped
-    volumes:
-      - ./backend/nginx/certs:/etc/letsencrypt
-      - ./backend/nginx/www:/var/www/certbot
-    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
-
 volumes:
   sqlite_data:
   mosquitto_data:
-
-networks:
-  iot_net:
-    driver: bridge

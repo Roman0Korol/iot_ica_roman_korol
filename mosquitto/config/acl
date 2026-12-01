@@ -1,0 +1,7 @@
+user mirror_pi
+topic write sensors/#
+topic read actuators/#
+
+user fastapi_server
+topic read sensors/#
+topic write actuators/#
