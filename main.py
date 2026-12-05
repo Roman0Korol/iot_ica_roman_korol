@@ -140,7 +140,6 @@ async def handle_sensor_telemetry(_client, topic: str, payload: bytes, _qos, _pr
 
 
 def publish_mqtt_safe(topic: str, payload: dict[str, Any]) -> None:
-    """Publish a command to Mosquitto if connected."""
     try:
         mqtt.publish(topic, json.dumps(payload))
     except Exception as exc:
@@ -261,16 +260,6 @@ def mirror_kiosk_page(request: Request, db: DBSession):
 def keep_alive(_current_user: CurrentUser, db: DBSession):
     analytics = compute_routine_analytics(db)
     data["analytics"] = analytics.model_dump(mode="json")
-    return data
-
-
-@app.get("/status={action}")
-def legacy_buzzer_control(action: str, _current_user: CurrentUser):
-    normalized = action.lower()
-    value = 1.0 if normalized in ("on", "alarm") else 0.0
-    data["buzzer"] = int(value)
-    publish_mqtt_safe("actuators/buzzer/command", {"action": normalized})
-    record_sensor_reading("buzzer", value)
     return data
 
 
@@ -396,7 +385,7 @@ def general_http_exception_handler(request: Request, exception: StarletteHTTPExc
         if exception.detail
         else "An error occurred. Please check your request and try again."
     )
-    if request.url.path.startswith(("/api", "/actuators", "/status=")) or request.url.path == "/keep_alive":
+    if request.url.path.startswith(("/api", "/actuators")) or request.url.path == "/keep_alive":
         return JSONResponse(
             status_code=exception.status_code,
             content={"detail": message},
@@ -421,7 +410,7 @@ def general_http_exception_handler(request: Request, exception: StarletteHTTPExc
 
 @app.exception_handler(RequestValidationError)
 def validation_exception_handler(request: Request, exception: RequestValidationError):
-    if request.url.path.startswith(("/api", "/actuators", "/status=")) or request.url.path == "/keep_alive":
+    if request.url.path.startswith(("/api", "/actuators")) or request.url.path == "/keep_alive":
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             content={"detail": exception.errors()},

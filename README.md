@@ -5,7 +5,7 @@
 **Student ID:** D00280847 
 **Lecturer:** John Loane  
 **GitHub Repository:** [https://github.com/Roman0Korol/iot_ica_roman_korol](https://github.com/Roman0Korol/iot_ica_roman_korol)  
-**AWS Production URL:** `https://your-domain.com` 
+**AWS Production URL:** [https://mirrorhaven.tech](https://mirrorhaven.tech) 
 **Screencast Walkthrough:** 
 
 ---
@@ -49,32 +49,36 @@ All edge hardware is managed asynchronously using `gpiozero` (`rpi-lgpio` backen
 
 ##  System & Cloud Architecture
 
+Detailed architecture, data flow, hardware wiring, and security-at-rest/in-transit tables are documented in [docs/architecture.md](docs/architecture.md).
+
 ```mermaid
 flowchart LR
-    subgraph Pi["Raspberry Pi 3B+ (romanpi.local)"]
+    subgraph Pi["Raspberry Pi (romanpi.local)"]
         PIR["PIR Sensor (GPIO 23)"]
         LED["Vanity LED (GPIO 25)"]
-        BUZ["Active-Low Buzzer (GPIO 24)"]
-        SRV["Dual Servos (GPIO 12 & 13)"]
-        DAEMON["Async GPIO + MQTT Daemon"]
+        BUZ["Active-Low Buzzer (GPIO 24, 3.3V)"]
+        SRV["Dual Servos (GPIO 12 & 13, 5V Row 26)"]
+        DAEMON["hardware/pi_client.py\npaho-mqtt v2 + gpiozero"]
         PIR --> DAEMON
         DAEMON --> LED
         DAEMON --> BUZ
         DAEMON --> SRV
     end
 
-    subgraph AWS["AWS Cloud Host (Docker Compose)"]
-        NGINX["Nginx Reverse Proxy (HTTPS :443)"]
-        MOSQ["Eclipse Mosquitto Broker (TLS :8883)"]
-        FASTAPI["FastAPI + FastMQTT + Jinja2 (:8000)"]
-        DB[("SQLite + SQLAlchemy 2.0 Volume")]
-        NGINX --> FASTAPI
-        FASTAPI <--> MOSQ
+    subgraph AWS["AWS EC2 Ubuntu 24.04 (eu-north-1) — Encrypted EBS + IMDSv2"]
+        NGINX["Host Nginx + Certbot\nHTTPS :443 (Let's Encrypt)"]
+        subgraph DOCKER["Docker Compose"]
+            MOSQ["Eclipse Mosquitto 2\nTLS :8883 | Internal :1883\nallow_anonymous false + ACL"]
+            FASTAPI["FastAPI + FastMQTT + Jinja2\n127.0.0.1:8000 only"]
+            DB[("SQLite + SQLAlchemy 2.0\nDocker Volume: sqlite_data")]
+        end
+        NGINX -->|"127.0.0.1:8000"| FASTAPI
+        FASTAPI <-->|"Internal :1883"| MOSQ
         FASTAPI <--> DB
     end
 
-    DAEMON -- "MQTT over TLS (sensors/+/status & actuators/+/command)" <--> MOSQ
-    USER["User Browser / Mirror Kiosk (/ & /mirror)"] -- "HTTPS (TLS 1.3)" --> NGINX
+    DAEMON <-->|"MQTTS :8883 (TLSv1.3 + ca.crt)"| MOSQ
+    USER["User Browser / Mirror Kiosk (/ & /mirror)"] -->|"HTTPS :443"| NGINX
 ```
 
 ---
@@ -96,10 +100,10 @@ flowchart LR
 
 ## 🔒 Security Model (At Rest & In Transit)
 
-1. **Web Authentication**: Bcrypt password hashing (`pwdlib`) + signed `HttpOnly` session cookies protecting `/`, `/mirror`, `/keep_alive`, `/status=...`, and `/api/...`.
-2. **MQTT Broker Hardening**: `allow_anonymous false`, PBKDF2 hashed `password_file`, and topic-level `acl_file` isolating `mirror_pi` and `fastapi_server`.
-3. **Encryption in Transit**: HTTPS (TLS 1.2/1.3) via Nginx and MQTTS (`8883`) via Eclipse Mosquitto.
-4. **Secret Isolation & Data at Rest**: All credentials injected via untracked `.env` files; SQLite database persisted on a restricted Docker volume.
+1. **Web Authentication**: Salted Bcrypt password hashing (`pwdlib`) + HMAC-SHA256 signed `HttpOnly` / `Secure` / `SameSite=lax` session cookies protecting `/`, `/mirror`, `/keep_alive`, `/actuators/*`, and `/api/*`. Fail-fast `.env` validation (zero hardcoded fallback secrets).
+2. **MQTT Broker Hardening**: `allow_anonymous false`, PBKDF2-SHA512 hashed `passwd` (`chown 1883:1883`, `chmod 600`), and directional `acl` isolating `mirror_pi` and `fastapi_server`.
+3. **Encryption in Transit**: HTTPS (TLS 1.2/1.3) via host Nginx + Let's Encrypt Certbot (`mirrorhaven.tech`) and MQTTS (TLSv1.3 on port `8883`) verified by `ca.crt`.
+4. **Secret Isolation & Data at Rest**: All credentials live in untracked `chmod 600 .env` files; SQLite persists in an isolated Docker volume (`sqlite_data`) on an encrypted `20 GiB gp3` EC2 EBS volume with IMDSv2 enforced.
 
 ---
 
@@ -113,10 +117,9 @@ Make sure your local `.env` configuration file exists in the root folder:
 Copy-Item .env.example .env
 ```
 
-> [!NOTE] Default Testing Credentials
-> - **Username**: `roman`
-> - **Password**: `MirrorHaven2026!`
-> - **Database**: Automatically created at `./data/readings.db` on first run
+> [!NOTE] Environment & Database
+> - Set `SECRET_KEY`, `ADMIN_USERNAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in `.env` .
+> - SQLite database is automatically created at `./data/readings.db` on first run.
 
 ---
 
@@ -144,7 +147,7 @@ uv run python -m uvicorn main:app --reload --port 8000
 - 🪞 **Smart Mirror Kiosk Overlay**: [http://127.0.0.1:8000/mirror](http://127.0.0.1:8000/mirror)
 - 📚 **Interactive API Docs (Swagger)**: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
 
-*(Full Docker Compose multi-container stack and Raspberry Pi client startup will be added in Steps 4 and 5).*
+*(Live production deployment runs on AWS EC2 `eu-north-1` at [https://mirrorhaven.tech](https://mirrorhaven.tech); see [docs/architecture.md](docs/architecture.md) for the full cloud & security layout.)*
 
 ---
 
@@ -152,20 +155,22 @@ uv run python -m uvicorn main:app --reload --port 8000
 
 ```text
 iot_ica_roman_korol/
-├── backend/                 # FastAPI Backend, Database & Cloud Configs
+├── backend/                 # FastAPI Backend, Database & Cloud Modules
 │   ├── database.py          # SQLAlchemy 2.0 engine and get_db() dependency
 │   ├── models.py            # SQLAlchemy 2.0 User and Reading ORM models
 │   ├── schemas.py           # Pydantic v2 validation schemas
-│   ├── auth.py              # Bcrypt password hashing & session auth
-│   └── analytics.py         # Real-time routine stream processing (MLO3)
+│   ├── auth.py              # Bcrypt password hashing & HMAC session auth
+│   ├── analytics.py         # Real-time routine stream processing (MLO3)
+│   └── weather.py           # Open-Meteo cached weather client
 ├── mosquitto/               # Self-hosted Eclipse Mosquitto config & ACLs
 ├── frontend/                # Web UI (Jinja2 Templates & Static Assets)
-│   ├── static/              # Bootstrap 5 CSS & /keep_alive polling JS
+│   ├── static/              # Graphite Dark Hub + OLED Mirror CSS & JS
 │   └── templates/           # Jinja2 HTML views (Dashboard, Mirror Kiosk, Login)
-├── hardware/                # Raspberry Pi 3B+ Edge Controller
-│   ├── hardware.py          # SmartMirrorHardware (gpiozero edge devices)
-│   └── pi_client.py         # Async MQTT + GPIO edge daemon
-├── docs/                    # Architecture diagrams & Fritzing hardware sketch
+├── hardware/                # Raspberry Pi Edge Controller
+│   ├── hardware.py          # SmartMirrorHardware (gpiozero + servo interlock)
+│   └── pi_client.py         # MQTTS (:8883) + GPIO edge client
+├── docs/                    # Architecture doc & updated Fritzing sketch
+│   └── architecture.md      # System architecture, data flow & security model
 ├── main.py                  # FastAPI + FastMQTT cloud application entrypoint
 ├── docker-compose.yml       # Orchestrates FastAPI and Mosquitto
 ├── Dockerfile               # Python 3.14 + uv container image
