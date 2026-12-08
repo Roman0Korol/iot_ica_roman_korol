@@ -1,7 +1,7 @@
 
 'use strict';
 
-const IDLE_TIMEOUT_MS = 60000;
+const SESSION_TIMEOUT_MS = 60000;
 const WEATHER_REFRESH_MS = 10 * 60 * 1000;
 const WEATHER_ICONS = new Set([
   'sun', 'moon', 'cloud', 'cloud-sun', 'cloud-moon',
@@ -11,7 +11,10 @@ const WEATHER_ICONS = new Set([
 const mirrorState = {
   pirStatus: false,
   buzzerStatus: false,
-  lastMotionAt: Date.now(),
+  lastMotionAt: 0,
+  lastSeenTimestamp: null,
+  lastMotionCount: null,
+  initialized: false,
 };
 
 function getElement(elementId) {
@@ -26,6 +29,20 @@ function setStatusBadge(elementId, stateName, labelText) {
   }
 }
 
+function parseUtcMs(isoTimestamp) {
+  if (!isoTimestamp) return 0;
+  const utcString = /([zZ]|[+-]\d{2}:?\d{2})$/.test(isoTimestamp)
+    ? isoTimestamp
+    : `${isoTimestamp}Z`;
+  const parsedMs = Date.parse(utcString);
+  return Number.isNaN(parsedMs) ? 0 : parsedMs;
+}
+
+function isSessionActive() {
+  return mirrorState.pirStatus
+    || (mirrorState.lastMotionAt > 0 && Date.now() - mirrorState.lastMotionAt <= SESSION_TIMEOUT_MS);
+}
+
 function formatDuration(durationSeconds) {
   const totalSeconds = Math.round(Number(durationSeconds) || 0);
   if (totalSeconds < 60) return `${totalSeconds}s`;
@@ -37,6 +54,7 @@ function formatDuration(durationSeconds) {
 function updateClockAndIdle() {
   const currentTime = new Date();
   const currentHour = currentTime.getHours();
+  const sessionActive = isSessionActive();
 
   document.querySelector('[data-clock="hh"]').textContent = String(currentHour).padStart(2, '0');
   document.querySelector('[data-clock="mm"]').textContent = String(currentTime.getMinutes()).padStart(2, '0');
@@ -50,16 +68,17 @@ function updateClockAndIdle() {
   const rawUsername = document.body.dataset.username || '';
   const displayName = rawUsername ? rawUsername[0].toUpperCase() + rawUsername.slice(1) : '';
   const greetingHeading = getElement('mirror-greeting');
-  greetingHeading.textContent = mirrorState.pirStatus && displayName
+  greetingHeading.textContent = sessionActive && displayName
     ? `${greetingText}, ${displayName}`
     : greetingText;
-  greetingHeading.classList.toggle('is-present', mirrorState.pirStatus);
+  greetingHeading.classList.toggle('is-present', sessionActive);
 
-  // Burn-in care: fade display after 60s without motion (never while alarming)
-  const isIdle = !mirrorState.pirStatus
-    && !mirrorState.buzzerStatus
-    && Date.now() - mirrorState.lastMotionAt > IDLE_TIMEOUT_MS;
-  document.body.classList.toggle('is-idle', isIdle);
+  if (mirrorState.initialized) {
+    setStatusBadge('pir-status', sessionActive ? 'motion' : 'standby', sessionActive ? 'Motion' : 'Standby');
+    // Burn-in care: fade display after 60s without motion (never while alarming)
+    const isIdle = !sessionActive && !mirrorState.buzzerStatus;
+    document.body.classList.toggle('is-idle', isIdle);
+  }
 }
 
 /* ---------- 1s /keep_alive heartbeat ---------- */
@@ -74,20 +93,44 @@ async function keepAlive() {
     const piStatus = Boolean(statusData.pi_online);
     const ledStatus = Boolean(statusData.led);
     const ledMode = statusData.led_mode === 'auto' ? 'Auto' : 'Manual';
+    const seenTimestamp = analytics.last_seen_timestamp ?? null;
+    const motionCount = Number(analytics.total_motion_events ?? 0);
 
     mirrorState.pirStatus = Boolean(statusData.pir);
     mirrorState.buzzerStatus = Boolean(statusData.buzzer);
-    if (mirrorState.pirStatus) mirrorState.lastMotionAt = Date.now();
+
+    if (!mirrorState.initialized) {
+      mirrorState.initialized = true;
+      if (mirrorState.pirStatus) {
+        mirrorState.lastMotionAt = Date.now();
+      } else {
+        const seenMs = parseUtcMs(seenTimestamp);
+        if (seenMs > 0) {
+          const ageMs = Math.max(0, Date.now() - seenMs);
+          if (ageMs <= SESSION_TIMEOUT_MS) {
+            mirrorState.lastMotionAt = Date.now() - ageMs;
+          }
+        }
+      }
+    } else if (
+      mirrorState.pirStatus
+      || (seenTimestamp && seenTimestamp !== mirrorState.lastSeenTimestamp)
+      || motionCount > mirrorState.lastMotionCount
+    ) {
+      mirrorState.lastMotionAt = Date.now();
+    }
+
+    mirrorState.lastSeenTimestamp = seenTimestamp;
+    mirrorState.lastMotionCount = motionCount;
 
     getElement('mirror-alarm-banner').classList.toggle('d-none', !mirrorState.buzzerStatus);
     getElement('analytics-session').textContent = formatDuration(analytics.active_session_seconds);
-    getElement('analytics-motion').textContent = String(analytics.total_motion_events ?? 0);
+    getElement('analytics-motion').textContent = String(motionCount);
     getElement('analytics-latency').textContent = analytics.last_alarm_latency_seconds == null
       ? '--'
       : `${Number(analytics.last_alarm_latency_seconds).toFixed(1)}s`;
 
     setStatusBadge('pi-status', piStatus ? 'online' : 'offline', piStatus ? 'Online' : 'Offline');
-    setStatusBadge('pir-status', mirrorState.pirStatus ? 'motion' : 'standby', mirrorState.pirStatus ? 'Motion' : 'Standby');
     setStatusBadge('led-status', ledStatus ? 'on' : 'off', `${ledStatus ? 'On' : 'Off'} · ${ledMode}`);
     updateClockAndIdle();
   } catch {

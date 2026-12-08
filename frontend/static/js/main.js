@@ -126,7 +126,7 @@ function updateDashboard(statusData) {
   getElement('analytics-last-seen').textContent = formatClockTime(analytics.last_seen_timestamp) || '--';
 
   // Refresh Activity table only when hardware state or telemetry changes
-  const currentEventKey = `${statusData.pir}|${statusData.led}|${statusData.switch}|${statusData.buzzer}|${analytics.total_motion_events ?? 0}|${analytics.last_seen_timestamp ?? ''}`;
+  const currentEventKey = `${statusData.reading_version ?? 0}|${statusData.pir}|${statusData.led}|${statusData.switch}|${statusData.buzzer}|${analytics.total_motion_events ?? 0}|${analytics.last_seen_timestamp ?? ''}`;
   if (currentEventKey !== lastEventKey) {
     lastEventKey = currentEventKey;
     loadReadings();

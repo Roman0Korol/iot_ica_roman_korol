@@ -12,8 +12,9 @@ class SmartMirrorHardware:
 
             Device.pin_factory = MockFactory(pin_class=MockPWMPin)
 
-        self.servo_on_angle = float(os.getenv("SERVO_ON_ANGLE", "60"))
-        self.servo_off_angle = float(os.getenv("SERVO_OFF_ANGLE", "60"))
+        self.servo_on_angle = float(os.getenv("SERVO_ON_ANGLE", "15"))
+        self.servo_off_angle = float(os.getenv("SERVO_OFF_ANGLE", "15"))
+        self.servo_rest_angle = float(os.getenv("SERVO_REST_ANGLE", "6"))
         self.servo_hold = float(os.getenv("SERVO_HOLD_SECONDS", "0.45"))
         self.servo_retract = float(os.getenv("SERVO_RETRACT_SECONDS", "0.35"))
 
@@ -61,7 +62,7 @@ class SmartMirrorHardware:
                 other.detach()
                 target.angle = angle
                 time.sleep(self.servo_hold)
-                target.angle = 0
+                target.angle = self.servo_rest_angle
                 time.sleep(self.servo_retract)
             finally:
                 target.detach()

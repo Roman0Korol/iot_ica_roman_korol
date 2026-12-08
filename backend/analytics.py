@@ -6,7 +6,9 @@ SESSION_GAP_SECONDS = 60.0
 
 def compute_routine_analytics(db: Session) -> RoutineAnalytics:
     readings = db.scalars(
-        select(Reading).order_by(Reading.date_timestamp.asc())
+        select(Reading)
+        .where(Reading.sensor.in_(("pir", "buzzer")), Reading.content >= 1.0)
+        .order_by(Reading.date_timestamp.asc())
     ).all()
     total_motion_events = 0
     active_session_seconds = 0.0

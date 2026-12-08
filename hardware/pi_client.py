@@ -16,6 +16,7 @@ from hardware.hardware import SmartMirrorHardware
 
 hw: SmartMirrorHardware | None = None
 client: mqtt.Client | None = None
+switch_lock = threading.Lock()
 led_mode = "auto"
 switch_is_on = False
 alarm_active = False
@@ -31,21 +32,26 @@ def utc_now() -> str:
 
 
 def publish(topic: str, payload: dict, retain: bool = False):
-    if client is not None:
+    if client is not None and client.is_connected():
         client.publish(topic, json.dumps(payload), qos=1, retain=retain)
 
 
 def actuate_switch(action: str, sync_led: bool = False):
     global switch_is_on
-    switch_is_on = action == "on"
+    target_state = action == "on"
+    switch_is_on = target_state
 
     def _run():
+        global switch_is_on
         assert hw is not None
-        servo_name = hw.press_switch(action)
-        if sync_led:
-            hw.led.on() if switch_is_on else hw.led.off()
-        publish("sensors/switch/status", {"value": 1 if switch_is_on else 0, "servo": servo_name})
-        print(f"[SWITCH] {servo_name} -> {action}", flush=True)
+        with switch_lock:
+            servo_name = hw.press_switch(action)
+            switch_is_on = target_state
+            if sync_led:
+                hw.led.on() if target_state else hw.led.off()
+                publish("sensors/led/status", {"value": 1 if target_state else 0, "mode": led_mode})
+            publish("sensors/switch/status", {"value": 1 if target_state else 0, "servo": servo_name})
+            print(f"[SWITCH] {servo_name} -> {action}", flush=True)
 
     threading.Thread(target=_run, daemon=True).start()
 
@@ -66,6 +72,8 @@ def set_ring_light(turn_on: bool, mode: str):
 
 def on_connect(mqtt_client, userdata, flags, reason_code, properties):
     print(f"[MQTT] Connected with result code {reason_code}", flush=True)
+    if reason_code != 0:
+        return
     mqtt_client.subscribe("actuators/+/command", qos=1)
     publish("sensors/pi/status", {"value": 1, "uptime": int(time.monotonic() - start_time)}, retain=True)
 
@@ -102,6 +110,7 @@ def on_message(mqtt_client, userdata, msg):
                 set_ring_light(False, "auto")
 
     elif device == "switch" and action in ("on", "off"):
+        led_mode = "manual"
         actuate_switch(action, sync_led=True)
 
     elif device == "buzzer":
@@ -170,7 +179,7 @@ def main():
     port = int(os.getenv("PI_MQTT_PORT", "8883"))
     username = os.getenv("PI_MQTT_USERNAME", "mirror_pi").strip()
     password = os.getenv("PI_MQTT_PASSWORD", "")
-    ca_certs = os.getenv("PI_MQTT_TLS_CA", "./certs/ca.crt").strip()
+    ca_certs = os.getenv("PI_MQTT_TLS_CA", "./certs/ca.crt" if port == 8883 else "").strip()
     led_auto_timeout = float(os.getenv("LED_AUTO_TIMEOUT", "30"))
     heartbeat_interval = float(os.getenv("HEARTBEAT_INTERVAL", "30"))
     use_mock = "--mock" in sys.argv or os.getenv("USE_MOCK_GPIO", "false").lower() == "true"
@@ -181,10 +190,11 @@ def main():
     hw = SmartMirrorHardware(use_mock=use_mock)
 
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="mirror-haven-pi")
+    client.max_queued_messages_set(20)
     client.username_pw_set(username, password)
     client.will_set("sensors/pi/status", json.dumps({"value": 0}), qos=1, retain=True)
     if port == 8883 or ca_certs:
-        client.tls_set(ca_certs=ca_certs)
+        client.tls_set(ca_certs=ca_certs or None)
     client.on_connect = on_connect
     client.on_message = on_message
 

@@ -39,7 +39,7 @@ Full-stack Raspberry Pi 3B+ edge hardware, TLS-encrypted Eclipse Mosquitto pub-s
 | **Repository** | [github.com/Roman0Korol/iot_ica_roman_korol](https://github.com/Roman0Korol/iot_ica_roman_korol) |
 | **Production URL** | [https://mirrorhaven.tech](https://mirrorhaven.tech) |
 | **Screencast Walkthrough** | _Link to be added prior to submission_ |
-| **Documentation** | [System Architecture & Security](docs/architecture.md) &middot; [Wiring Diagram](docs/fritzing_wiring.png) &middot; [AI Usage Log](AI_Chat_Log.md) |
+| **Documentation** | [System Architecture & Security](docs/architecture.md) &middot; [Architecture Diagram](docs/system_architecture.png) &middot; [Wiring Diagram](docs/fritzing_wiring.png) &middot; [AI Usage Log](AI_Chat_Log.md) |
 
 ---
 
@@ -123,7 +123,7 @@ Vector source: [docs/fritzing_wiring.svg](docs/fritzing_wiring.svg) &middot; Hig
 ### Hardware Safety Invariants
 
 - **Isolated 5V Servo Bus** — Both servos draw power from an isolated breadboard row (`Row 26`, Pi Pin 4) and return ground directly to Pi Pins 30 & 34, strictly separated from the `3.3V` logic rail.
-- **Mutual-Exclusion Interlock & PWM Detach** — In [hardware/hardware.py](hardware/hardware.py), `SmartMirrorHardware` guards servo strokes with a `threading.Lock()`, initializes both servos detached (`initial_angle=None`), retracts to `0 deg` after each press, and calls `.detach()` inside `finally:` to prevent stalling, jitter, or coil burnout.
+- **Mutual-Exclusion Interlock & PWM Detach** — In [hardware/hardware.py](hardware/hardware.py), `SmartMirrorHardware` guards servo strokes with a `threading.Lock()`, initializes both servos detached (`initial_angle=None`), drives to `15 deg` (hold `0.45s`), retracts to `SERVO_REST_ANGLE` (default `6 deg`, wait `0.35s`), and calls `.detach()` inside `finally:` to prevent stalling, jitter, or coil burnout.
 
 ---
 
@@ -214,9 +214,12 @@ docker compose up -d --build
 ### 3. Raspberry Pi Edge Client
 
 ```bash
-# On the Raspberry Pi (with .env and certs/ca.crt in place)
-python hardware/pi_client.py
+# On the Raspberry Pi (with .env, certs/ca.crt, and rpi-lgpio installed in the Pi venv)
+uv run python hardware/pi_client.py
 ```
+
+> [!NOTE]
+> `rpi-lgpio` is Raspberry Pi-only and intentionally omitted from `pyproject.toml` so `uv sync` works cleanly on Windows/x86_64 Docker hosts; install it directly on the Pi (or via `python3-lgpio` / `--system-site-packages`).
 
 <details>
 <summary><strong>Environment Variables Reference (<code>.env.example</code>)</strong></summary>
@@ -252,6 +255,7 @@ iot_ica_roman_korol/
 │   └── weather.py            # Open-Meteo 10-minute cached weather client
 ├── docs/
 │   ├── architecture.md       # Full architecture, data flow & security specification
+│   ├── system_architecture.png # High-resolution cloud, MQTT & edge system diagram
 │   ├── fritzing_wiring.png   # High-resolution breadboard & GPIO wiring diagram
 │   └── fritzing_wiring.svg   # Vector wiring diagram source
 ├── frontend/

@@ -1,10 +1,11 @@
+import asyncio
 from contextlib import asynccontextmanager
 import json
 import os
 from typing import Annotated, Any
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, Form, HTTPException, Request, status
+from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -47,6 +48,12 @@ mqtt_config = MQTTConfig(
 )
 mqtt = FastMQTT(config=mqtt_config)
 
+ALLOWED_ACTUATOR_ACTIONS: dict[str, set[str]] = {
+    "led": {"on", "off", "auto"},
+    "switch": {"on", "off"},
+    "buzzer": {"on", "off", "alarm"},
+}
+
 data: dict[str, Any] = {
     "online": True,
     "pi_online": False,
@@ -55,6 +62,7 @@ data: dict[str, Any] = {
     "led_mode": "auto",
     "switch": 0,
     "buzzer": 0,
+    "reading_version": 0,
     "analytics": {
         "total_motion_events": 0,
         "active_session_seconds": 0.0,
@@ -70,8 +78,10 @@ def record_sensor_reading(sensor: str, content: float) -> None:
         reading = Reading(sensor=sensor, content=content, user_id=admin.id)
         db.add(reading)
         db.commit()
-        analytics = compute_routine_analytics(db)
-        data["analytics"] = analytics.model_dump(mode="json")
+        data["reading_version"] += 1
+        if sensor in ("pir", "buzzer") and content >= 1.0:
+            analytics = compute_routine_analytics(db)
+            data["analytics"] = analytics.model_dump(mode="json")
 
 
 @asynccontextmanager
@@ -136,7 +146,7 @@ async def handle_sensor_telemetry(_client, topic: str, payload: bytes, _qos, _pr
         data[sensor_name] = int(value)
         if sensor_name == "led" and "mode" in decoded:
             data["led_mode"] = str(decoded["mode"])
-        record_sensor_reading(sensor_name, value)
+        await asyncio.to_thread(record_sensor_reading, sensor_name, value)
 
 
 def publish_mqtt_safe(topic: str, payload: dict[str, Any]) -> None:
@@ -257,33 +267,35 @@ def mirror_kiosk_page(request: Request, db: DBSession):
 
 
 @app.get("/keep_alive")
-def keep_alive(_current_user: CurrentUser, db: DBSession):
-    analytics = compute_routine_analytics(db)
-    data["analytics"] = analytics.model_dump(mode="json")
+def keep_alive(_current_user: CurrentUser):
     return data
 
 
 @app.post("/actuators/{device}/{action}")
 def control_actuator(device: str, action: str, _current_user: CurrentUser):
-    if device not in ("led", "switch", "buzzer"):
+    if device not in ALLOWED_ACTUATOR_ACTIONS:
         raise HTTPException(status_code=400, detail="Unsupported actuator device")
     normalized = action.lower()
-    if normalized not in ("on", "off", "auto", "alarm"):
+    if normalized not in ALLOWED_ACTUATOR_ACTIONS[device]:
         raise HTTPException(status_code=400, detail="Unsupported actuator action")
 
+    pi_online = bool(data["pi_online"])
     if device == "led":
         if normalized == "auto":
             data["led_mode"] = "auto"
         else:
             data["led_mode"] = "manual"
             data["led"] = 1 if normalized == "on" else 0
-            record_sensor_reading("led", float(data["led"]))
+            if not pi_online:
+                record_sensor_reading("led", float(data["led"]))
     elif device == "switch":
         data["switch"] = 1 if normalized == "on" else 0
-        record_sensor_reading("switch", float(data["switch"]))
+        if not pi_online:
+            record_sensor_reading("switch", float(data["switch"]))
     elif device == "buzzer":
         data["buzzer"] = 1 if normalized in ("on", "alarm") else 0
-        record_sensor_reading("buzzer", float(data["buzzer"]))
+        if not pi_online:
+            record_sensor_reading("buzzer", float(data["buzzer"]))
 
     publish_mqtt_safe(f"actuators/{device}/command", {"action": normalized})
     return data
@@ -324,7 +336,11 @@ def create_user(user_in: UserCreate, db: DBSession, _current_user: CurrentUser):
 
 
 @app.get("/api/readings", response_model=list[ReadingResponse])
-def get_readings(db: DBSession, _current_user: CurrentUser, limit: int = 50):
+def get_readings(
+    db: DBSession,
+    _current_user: CurrentUser,
+    limit: int = Query(default=50, ge=1, le=500),
+):
     return db.scalars(
         select(Reading).order_by(Reading.date_timestamp.desc()).limit(limit)
     ).all()
@@ -347,6 +363,7 @@ def create_reading(reading_in: ReadingCreate, db: DBSession, _current_user: Curr
     db.add(reading)
     db.commit()
     db.refresh(reading)
+    data["reading_version"] += 1
     analytics = compute_routine_analytics(db)
     data["analytics"] = analytics.model_dump(mode="json")
     return reading
@@ -359,6 +376,9 @@ def delete_reading(reading_id: int, db: DBSession, _current_user: CurrentUser):
         raise HTTPException(status_code=404, detail="Reading not found")
     db.delete(reading)
     db.commit()
+    data["reading_version"] += 1
+    analytics = compute_routine_analytics(db)
+    data["analytics"] = analytics.model_dump(mode="json")
 
 
 @app.get("/api/analytics", response_model=RoutineAnalytics)
