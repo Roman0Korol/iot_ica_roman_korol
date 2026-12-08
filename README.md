@@ -38,7 +38,7 @@ Full-stack Raspberry Pi 3B+ edge hardware, TLS-encrypted Eclipse Mosquitto pub-s
 | **Lecturer** | John Loane |
 | **Repository** | [github.com/Roman0Korol/iot_ica_roman_korol](https://github.com/Roman0Korol/iot_ica_roman_korol) |
 | **Production URL** | [https://mirrorhaven.tech](https://mirrorhaven.tech) |
-| **Screencast Walkthrough** | _Link to be added prior to submission_ |
+| **Screencast Walkthrough** | Included in Moodle submission archive (`Mirror_Haven_Screencast_Roman_Korolovych.mp4`) |
 | **Documentation** | [System Architecture & Security](docs/architecture.md) &middot; [Architecture Diagram](docs/system_architecture.png) &middot; [Wiring Diagram](docs/fritzing_wiring.png) &middot; [AI Usage Log](AI_Chat_Log.md) |
 
 ---
