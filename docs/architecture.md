@@ -104,18 +104,18 @@ Vector source: [fritzing_wiring.svg](./fritzing_wiring.svg) | High-resolution PN
 
 ![Mirror Haven Updated Fritzing Wiring Diagram](./fritzing_wiring.png)
 
-### GPIO Pinout (Raspberry Pi 3B+ Rev 1.3)
+### GPIO Pinout (Raspberry Pi 3B+ Rev 1.3 — Direct-to-GPIO, No Breadboard)
 
 | Subsystem | `gpiozero` Device | BCM Pin | Physical Pin | Power & Ground Wiring |
 | :--- | :--- | :---: | :---: | :--- |
-| **PIR Motion Sensor** | `MotionSensor(23)` | `GPIO 23` | Pin 16 | `VCC` → Pi Pin 2 (`5V`), `GND` → Breadboard `-` rail (Pi Pin 6) |
-| **3-Pin Active-Low Buzzer** | `Buzzer(24, active_high=False, initial_value=False)` | `GPIO 24` | Pin 18 | `VCC` → **`3.3V` rail** (Pi Pin 1, prevents PNP latch-on), `GND` → `-` rail |
-| **Vanity Indicator LED** | `LED(25)` | `GPIO 25` | Pin 22 | Anode → GPIO 25, Cathode → `220 Ω` resistor → `-` rail |
-| **Servo 1 (Switch ON)** | `AngularServo(12, initial_angle=None)` | `GPIO 12` | Pin 32 | `5V` → Isolated Row 26 (`g26`, fed by Pi Pin 4 at `f26`), `GND` → Pi Pin 30 |
-| **Servo 2 (Switch OFF)** | `AngularServo(13, initial_angle=None)` | `GPIO 13` | Pin 33 | `5V` → Isolated Row 26 (`h26`, fed by Pi Pin 4 at `f26`), `GND` → Pi Pin 34 |
+| **PIR Motion Sensor** | `MotionSensor(23)` | `GPIO 23` | Pin 16 | `H` trigger jumper pin (`3.3V` bypass) → Pi Pin 1 (`3.3V`, yellow cap on `Center+L`, regular `VCC` left empty), `GND` → Pi Pin 14 |
+| **3-Pin Active-Low Buzzer** | `Buzzer(24, active_high=False, initial_value=False)` | `GPIO 24` | Pin 18 | `VCC` → **`3.3V`** (Pi Pin 17, prevents PNP latch-on), `GND` → Pi Pin 20; boot-quiet via `gpio=24=op,dh` in `/boot/firmware/config.txt` |
+| **Vanity Indicator LED** | `LED(25)` | `GPIO 25` | Pin 22 | Anode (`+`, long leg) → GPIO 25, Cathode (`-`, short leg) → inline `220 Ω` resistor (insulated) → Pi Pin 25 (`GND`) |
+| **Servo 1 (Switch ON)** | `AngularServo(12, initial_angle=None)` | `GPIO 12` | Pin 32 | Red (`5V`) → Pi Pin 2 (dedicated `5V`), Brown (`GND`) → Pi Pin 30 |
+| **Servo 2 (Switch OFF)** | `AngularServo(13, initial_angle=None)` | `GPIO 13` | Pin 33 | Red (`5V`) → Pi Pin 4 (dedicated `5V`), Brown (`GND`) → Pi Pin 34 |
 
 ### Hardware Safety Invariants
 
-- **Isolated 5V Servo Bus:** Both servos draw `5V` from isolated breadboard Row 26 (`f26–h26`, Pi Pin 4) and return ground directly to Pi Pins 30 & 34, isolating motor current spikes from the `3.3V` logic rail.
-- **Active-Low Buzzer Level Safety:** Powering the 3-pin active-low buzzer from `3.3V` ensures a `3.3V` GPIO HIGH cleanly turns off its PNP driver transistor without latching continuously on.
+- **Direct 1-to-1 Header Wiring (Zero Breadboard / Zero Splitters):** Powering the HC-SR501 PIR through its `H`-pin `3.3V` bypass (Pin 1) frees both `5V` header pins (**Pins 2 & 4**) exclusively for Servo 1 and Servo 2, while every subsystem returns to its own dedicated Pi `GND` pin (`14, 20, 25, 30, 34`; verified `throttled=0x0` under servo actuation).
+- **Active-Low Buzzer Level & Boot Safety:** Powering the 3-pin active-low buzzer from `3.3V` (Pin 17) ensures a `3.3V` GPIO HIGH cleanly turns off its PNP driver transistor without latching on, and `gpio=24=op,dh` in `/boot/firmware/config.txt` drives `GPIO 24` HIGH at bootloader time to prevent boot buzzing.
 - **Servo Mutual-Exclusion Interlock & Anti-Burnout (`hardware/hardware.py`):** Both servos initialize detached (`initial_angle=None`) and share a `threading.Lock()` so only one can actuate at a time. Each press detaches the opposing servo, drives to `15°` (hold `0.45s`), retracts to `SERVO_REST_ANGLE` (default `6°`, wait `0.35s`), and calls `.detach()` on both servos inside `finally:` to prevent PWM jitter and coil burnout.

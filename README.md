@@ -68,7 +68,7 @@ flowchart LR
         PIR["PIR Motion Sensor\nGPIO 23 (Pin 16)"]
         LED["Vanity LED\nGPIO 25 (Pin 22)"]
         BUZ["Active-Low Buzzer\nGPIO 24 (Pin 18, 3.3V)"]
-        SRV["Dual Rocker Servos\nGPIO 12 ON / GPIO 13 OFF\n(Isolated 5V Row 26)"]
+        SRV["Dual Rocker Servos\nGPIO 12 ON / GPIO 13 OFF\n(Dedicated 5V Pins 2 & 4)"]
         CLIENT["hardware/pi_client.py\npaho-mqtt v2 + gpiozero"]
 
         PIR --> CLIENT
@@ -107,22 +107,22 @@ flowchart LR
 Vector source: [docs/fritzing_wiring.svg](docs/fritzing_wiring.svg) &middot; High-resolution export: [docs/fritzing_wiring.png](docs/fritzing_wiring.png)
 
 <p align="center">
-  <img src="docs/fritzing_wiring.png" alt="Mirror Haven Raspberry Pi Breadboard Wiring Diagram" width="100%">
+  <img src="docs/fritzing_wiring.png" alt="Mirror Haven Raspberry Pi Direct-to-GPIO Wiring Diagram (No Breadboard)" width="100%">
 </p>
 
-### GPIO Pinout (Raspberry Pi 3B+ Rev 1.3)
+### GPIO Pinout (Raspberry Pi 3B+ Rev 1.3 — Direct-to-GPIO, No Breadboard)
 
 | Subsystem | `gpiozero` Device | BCM Pin | Physical Pin | Power & Safety Notes |
 | :--- | :--- | :---: | :---: | :--- |
-| **PIR Motion Sensor** | `MotionSensor(23)` | `GPIO 23` | Pin 16 | `VCC` -> Pi Pin 2 (`5V`), `GND` -> Breadboard `-` rail (Pi Pin 6) |
-| **Wake-Up Alarm** | `Buzzer(24, active_high=False, initial_value=False)` | `GPIO 24` | Pin 18 | 3-pin active-low module wired to **`3.3V` rail** (Pi Pin 1) to prevent PNP latch-on |
-| **Vanity Ring Light** | `LED(25)` | `GPIO 25` | Pin 22 | Anode -> `GPIO 25`, Cathode -> `220 Ohm` resistor -> `-` rail; coupled to switch servos |
-| **Switch ON Actuator** | `AngularServo(12, initial_angle=None)` | `GPIO 12` | Pin 32 | `5V` -> Isolated Row 26 (`g26`, fed by Pi Pin 4 at `f26`), `GND` -> Pi Pin 30 |
-| **Switch OFF Actuator** | `AngularServo(13, initial_angle=None)` | `GPIO 13` | Pin 33 | `5V` -> Isolated Row 26 (`h26`, fed by Pi Pin 4 at `f26`), `GND` -> Pi Pin 34 |
+| **PIR Motion Sensor** | `MotionSensor(23)` | `GPIO 23` | Pin 16 | `H` trigger jumper (`3.3V` bypass) -> Pi Pin 1 (`3.3V`, yellow cap on `Center+L`, `VCC` empty), `GND` -> Pi Pin 14 |
+| **Wake-Up Alarm** | `Buzzer(24, active_high=False, initial_value=False)` | `GPIO 24` | Pin 18 | `VCC` -> Pi Pin 17 (**`3.3V`**, prevents PNP latch-on), `GND` -> Pi Pin 20; boot-quiet via `gpio=24=op,dh` |
+| **Vanity Ring Light** | `LED(25)` | `GPIO 25` | Pin 22 | Anode (`+`) -> `GPIO 25`, Cathode (`-`) -> inline `220 Ohm` resistor -> Pi Pin 25 (`GND`); coupled to switch servos |
+| **Switch ON Actuator** | `AngularServo(12, initial_angle=None)` | `GPIO 12` | Pin 32 | Red (`5V`) -> Pi Pin 2 (dedicated `5V`), Brown (`GND`) -> Pi Pin 30 |
+| **Switch OFF Actuator** | `AngularServo(13, initial_angle=None)` | `GPIO 13` | Pin 33 | Red (`5V`) -> Pi Pin 4 (dedicated `5V`), Brown (`GND`) -> Pi Pin 34 |
 
 ### Hardware Safety Invariants
 
-- **Isolated 5V Servo Bus** — Both servos draw power from an isolated breadboard row (`Row 26`, Pi Pin 4) and return ground directly to Pi Pins 30 & 34, strictly separated from the `3.3V` logic rail.
+- **Direct 1-to-1 Header Wiring (Zero Breadboard / Zero Splitters)** — Powering the HC-SR501 PIR from its `H`-pin `3.3V` bypass (Pin 1) frees both `5V` header pins (**Pins 2 & 4**) exclusively for Servo 1 and Servo 2, while all 5 subsystems return to dedicated Pi `GND` pins (`14, 20, 25, 30, 34`; verified `throttled=0x0` under servo actuation).
 - **Mutual-Exclusion Interlock & PWM Detach** — In [hardware/hardware.py](hardware/hardware.py), `SmartMirrorHardware` guards servo strokes with a `threading.Lock()`, initializes both servos detached (`initial_angle=None`), drives to `15 deg` (hold `0.45s`), retracts to `SERVO_REST_ANGLE` (default `6 deg`, wait `0.35s`), and calls `.detach()` inside `finally:` to prevent stalling, jitter, or coil burnout.
 
 ---
@@ -256,7 +256,7 @@ iot_ica_roman_korol/
 ├── docs/
 │   ├── architecture.md       # Full architecture, data flow & security specification
 │   ├── system_architecture.png # High-resolution cloud, MQTT & edge system diagram
-│   ├── fritzing_wiring.png   # High-resolution breadboard & GPIO wiring diagram
+│   ├── fritzing_wiring.png   # High-resolution direct-to-GPIO wiring diagram (no breadboard)
 │   └── fritzing_wiring.svg   # Vector wiring diagram source
 ├── frontend/
 │   ├── static/
@@ -289,7 +289,7 @@ iot_ica_roman_korol/
 | Criterion / Outcome | Specification Requirement | Mirror Haven Implementation |
 | :--- | :--- | :--- |
 | **MLO1: Remote Monitoring** | Hardware + software for remote environment monitoring | PIR presence, LED, servo switch, and Pi heartbeat streamed over MQTTS to AWS |
-| **MLO2: Prototyping & UI** | Hardware prototype and monitoring user interface | Raspberry Pi 3B+ breadboard prototype + Control Hub (`/`) and OLED Mirror Kiosk (`/mirror`) |
+| **MLO2: Prototyping & UI** | Hardware prototype and monitoring user interface | Raspberry Pi 3B+ direct-to-GPIO prototype + Control Hub (`/`) and OLED Mirror Kiosk (`/mirror`) |
 | **MLO3: Real-Time Streams** | Process live data streams to extract insight | `sensors/+/status` ingestion, auto vanity/alarm rules, and live routine latency analytics |
 | **MLO4: Secure IoT Server** | Cloud IoT server with secure authentication | FastAPI + SQLAlchemy 2.0 with salted Bcrypt, HMAC `HttpOnly`/`Secure` cookies, `401` guards |
 | **Pub-Sub Service (10%)** | Self-hosted Mosquitto broker with auth & ACLs | Containerized Eclipse Mosquitto 2 with `allow_anonymous false`, `passwd`, and directional ACLs |
